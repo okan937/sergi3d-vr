@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from './kutuphane/three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from './kutuphane/three/addons/loaders/RGBELoader.js';
 import { SAHNELER, SERGI_ADI } from './sahneler.js';
+import { DETAYLAR } from './detaylar.js';
+import { computeBoundsTree, acceleratedRaycast } from './kutuphane/three-mesh-bvh/index.module.js';
+
+// büyük modelde ışın testlerini hızlandırır (zemin takibi her karede ışın atar)
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (id) => document.getElementById(id);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -133,6 +139,7 @@ function etrafindaDondur(merkez, a) {
 
 function gorunurlukAyarla() {
   if (!model) return;
+  hedefListe = null;
   const gizle = new Set([...(mod === 'maket' ? sahne.maketteGizle || [] : []), ...(karma ? sahne.karmadaGizle || [] : [])]);
   model.children.forEach((o) => (o.visible = !gizle.has(o.name)));
   // VR'da maket modunda düz zemin; gerçek boyutta modelin kendi zemini (yoksa yine düz zemin)
@@ -145,7 +152,24 @@ function gorunurlukAyarla() {
 
 // ---------- ışın testi ----------
 const ray = new THREE.Raycaster();
-function hedefler() { const a = []; model.traverse((o) => { if (o.isMesh && gorunurZincir(o)) a.push(o); }); return a; }
+let hedefListe = null;   // görünürlük değişince yeniden kurulur
+function hedefler() {
+  if (!hedefListe) { hedefListe = []; model.traverse((o) => { if (o.isMesh && gorunurZincir(o) && !carpmaz(o)) hedefListe.push(o); }); }
+  return hedefListe;
+}
+// ışının değdiği ilk "basılabilir" yüzey (yukarı bakan); duvar ve tavan alt yüzleri atlanır.
+// esik: yüzey normalinin en az dikliği (0.5 ≈ 60°'ye kadar eğim)
+const _n = new THREE.Vector3();
+function ustYuzey(isabetler, esik = 0.5) {
+  for (const h of isabetler) {
+    if (!h.face) return h;
+    _n.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    if (_n.y > esik) return h;
+  }
+  return null;
+}
+// kodla eklenen ayrıntılar (meşale, kordon…) ışın testine girmez
+function carpmaz(o) { for (let x = o; x; x = x.parent) if (x.userData.carpmaz) return true; return false; }
 function gorunurZincir(o) { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; }
 
 // model içinde (x,z) noktasında, ustY'den aşağı bakınca ilk yüzeyin yüksekliği (model metresi)
@@ -153,8 +177,139 @@ function zeminBul(x, z, ustY) {
   const o = dunya.localToWorld(new THREE.Vector3(x, ustY, z));
   ray.set(o, new THREE.Vector3(0, -1, 0));
   ray.far = (ustY - sahne.zeminY + 5) * dunya.scale.x;
-  const h = ray.intersectObjects(hedefler(), false)[0];
+  const h = ustYuzey(ray.intersectObjects(hedefler(), false));
   return h ? dunya.worldToLocal(h.point.clone()).y : sahne.zeminY;
+}
+
+// ---------- gerçek boyutta zemin takibi ve duvar ----------
+// Ayağın altındaki zemin her karede bulunur; dünya yumuşakça yukarı/aşağı kaydırılır.
+// En fazla "adim" metre yukarı çıkılır (merdiven basamağı); daha yüksek yerler duvar sayılır.
+// sahne.merdivenler: modelde merdivenin dik bir rampa/blok olduğu yerler; orada daha yüksek adım
+// ve dik yüzeyler (≈85°'ye kadar) zemin sayılır.
+function bolge(x, z) {
+  for (const m of sahne.merdivenler || []) if (x >= m.x1 && x <= m.x2 && z >= m.z1 && z <= m.z2) return { adim: m.adim, esik: 0.08, ust: m.ust };
+  return { adim: sahne.adim || 1, esik: 0.5, ust: Infinity };
+}
+const ORNEK = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]];   // ince yarıklara düşmemek için
+const _asagi = new THREE.Vector3(0, -1, 0), _o = new THREE.Vector3();
+function zeminTakip(dt) {
+  if (mod !== 'gercek' || mesgul || !model) return;
+  const a = dunya.worldToLocal(ayak());          // a.y: şu an üstünde durulan yükseklik (model metresi)
+  const { adim: s, esik, ust } = bolge(a.x, a.z);
+  let en = -Infinity;
+  for (const [dx, dz] of ORNEK) {
+    dunya.localToWorld(_o.set(a.x + dx, a.y + s, a.z + dz));
+    ray.set(_o, _asagi); ray.far = s + 40;
+    const h = ustYuzey(ray.intersectObjects(hedefler(), false), esik);
+    if (h) en = Math.max(en, dunya.worldToLocal(h.point.clone()).y);
+  }
+  if (en === -Infinity) return;                    // altında yüzey yok: yüksekliği koru
+  en = Math.min(en, ust);                          // merdiven bölgesinde duvara tırmanmayı önler
+  const fark = en - a.y;
+  if (Math.abs(fark) < 0.003) return;
+  dunya.position.y -= fark * Math.min(1, dt * 10);
+  dunya.updateMatrixWorld(true);
+}
+// önizlemede W/S ile yürürken önde duvar var mı? Varsa duvarın yatay normalini döndürür.
+const _duvarN = new THREE.Vector3();
+function engel(yon, mesafe) {
+  if (mod !== 'gercek') return null;
+  const a = dunya.worldToLocal(ayak());
+  const h = bolge(a.x, a.z).adim + 0.1;           // basamaktan yüksek ilk nokta
+  for (const y of h >= 1.5 ? [h] : [h, 1.5]) {
+    _o.copy(ayak()); _o.y = y;
+    ray.set(_o, yon); ray.far = mesafe + 0.35;
+    const isabet = ray.intersectObjects(hedefler(), false)[0];
+    if (isabet) {
+      _duvarN.copy(isabet.face.normal).transformDirection(isabet.object.matrixWorld); _duvarN.y = 0;
+      if (_duvarN.lengthSq() < 1e-6) _duvarN.copy(yon).negate();
+      return _duvarN.normalize();
+    }
+  }
+  return null;
+}
+// v (dünya, yatay) kadar yürü; önde duvar varsa duvar boyunca kay (kürsü, sütun etrafından dolaşmak için)
+function yuru(v) {
+  const boy = v.length(); if (boy < 1e-6) return;
+  const n = engel(v.clone().divideScalar(boy), boy);
+  if (!n) { camera.position.add(v); return; }
+  const kay = v.clone().addScaledVector(n, -v.dot(n));
+  const kb = kay.length();
+  if (kb > boy * 0.05 && !engel(kay.clone().divideScalar(kb), kb)) camera.position.add(kay);
+}
+
+// ---------- model düzeltmeleri (sahneler.js'ten) ----------
+// modeldeki bir parçanın malzemesini al (eklenen basamak/duvar aynı taş görünsün)
+function malzeme(ad) {
+  let mat = null;
+  const kaynak = model.getObjectByName(ad || '');
+  if (kaynak) kaynak.traverse((o) => { if (!mat && o.isMesh) mat = o.material; });
+  return mat || new THREE.MeshStandardMaterial({ color: 0xd3c7aa, roughness: 0.85 });
+}
+
+// sahne.kaldir: kutunun tamamen içinde kalan dik yüzeyleri siler (orijinalde olmayan sütunlar).
+// Yatay yüzeyler (zemin, tavan) silinmez; böylece yerde/tavanda delik kalmaz.
+function parcaKaldir() {
+  const kutular = (sahne.kaldir || []).map((b) => new THREE.Box3(new THREE.Vector3(b.x1, b.y1, b.z1), new THREE.Vector3(b.x2, b.y2, b.z2)));
+  if (!kutular.length) return;
+  model.updateMatrixWorld(true);
+  const ters = model.matrixWorld.clone().invert(), m = new THREE.Matrix4(), gk = new THREE.Box3();
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], n = new THREE.Vector3(), e = new THREE.Vector3();
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    m.multiplyMatrices(ters, o.matrixWorld);
+    const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    gk.copy(g.boundingBox).applyMatrix4(m);
+    const ilgili = kutular.filter((k) => k.intersectsBox(gk)); if (!ilgili.length) return;
+    const pos = g.attributes.position, idx = g.index ? g.index.array : null, say = idx ? idx.length : pos.count;
+    const yeni = []; let silinen = 0;
+    for (let t = 0; t < say; t += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, idx ? idx[t + k] : t + k).applyMatrix4(m);
+      n.subVectors(v[1], v[0]).cross(e.subVectors(v[2], v[0])).normalize();
+      const sil = Math.abs(n.y) < 0.9 && ilgili.some((k) => k.containsPoint(v[0]) && k.containsPoint(v[1]) && k.containsPoint(v[2]));
+      if (sil) silinen++; else for (let k = 0; k < 3; k++) yeni.push(idx ? idx[t + k] : t + k);
+    }
+    if (silinen) g.setIndex(yeni);
+  });
+}
+
+// sahne.ekDuvarlar: düz duvar kutuları (girintili/çıkıntılı duvarları kapatmak için)
+// sahne.kaldir içinde "yama" yüksekliği verilen kutuların altına zemin yaması, "tavan" verilenlerin
+// üstüne tavan yaması konur (model zemini/tavanı silinen sütunların altına/üstüne uzanmıyorsa delik kalmasın).
+function kutu(b, y1, y2, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(b.x2 - b.x1, y2 - y1, b.z2 - b.z1), mat);
+  m.position.set((b.x1 + b.x2) / 2, (y1 + y2) / 2, (b.z1 + b.z2) / 2);
+  return m;
+}
+function duvarEkle() {
+  const grup = new THREE.Group(); grup.name = 'ek_duvar';
+  const dMat = malzeme(sahne.duvarMalzemesi);
+  for (const b of sahne.ekDuvarlar || []) grup.add(kutu(b, b.y1, b.y2, dMat));
+  const zMat = malzeme(sahne.zeminMalzemesi);
+  for (const b of sahne.kaldir || []) {
+    if (b.yama != null) grup.add(kutu(b, b.yama - 0.2, b.yama + 0.004, zMat));
+    if (b.tavan) grup.add(kutu(b, b.tavan[0] - 0.004, b.tavan[1] + 0.004, dMat));   // [alt yüz, üst yüz]
+  }
+  if (grup.children.length) model.add(grup);
+}
+
+// Modelde merdivenin dik bir blok olarak geldiği yerlere gerçek basamaklar ekler (sahne.ekBasamaklar).
+// Basamaklar +Z yönünde yükselir; her basamak zSon'a kadar uzanan bir kutudur (üst üste binerler).
+function basamakEkle() {
+  const liste = sahne.ekBasamaklar || [];
+  if (!liste.length) return;
+  const mat = malzeme(sahne.basamakMalzemesi);
+  const grup = new THREE.Group(); grup.name = 'ek_basamak';
+  for (const b of liste) {
+    const h = (b.yUst - b.yAlt) / b.adet, en = b.x2 - b.x1;
+    for (let i = 0; i < b.adet; i++) {
+      const ust = b.yAlt + (i + 1) * h, alt = b.yAlt - 0.3, z0 = b.zBas + i * b.derinlik;
+      const kutu = new THREE.Mesh(new THREE.BoxGeometry(en, ust - alt, b.zSon - z0), mat);
+      kutu.position.set((b.x1 + b.x2) / 2, (ust + alt) / 2, (z0 + b.zSon) / 2);
+      grup.add(kutu);
+    }
+  }
+  model.add(grup);
 }
 
 // ---------- modlar ----------
@@ -165,6 +320,30 @@ function maketKur() {
   const yaw = aci(ileri()) - aci(yonVektor(b.bakis));
   dunyaKur(sahne.maketOlcek, yaw, new THREE.Vector3(b.x, sahne.zeminY, b.z), F);
   bilgiGoster(sahne.ad, ['Maketin etrafında yürü.', 'Tetik: o noktaya gerçek boyutta git', 'Çubuk: maketi döndür', 'A / X: duraklar'], 'Maket 1:' + Math.round(1 / sahne.maketOlcek));
+}
+
+// gerçek boyut sahnesi: başlangıç noktasına, bakış yönüne çevrilmiş olarak yerleş
+function gercekBaslat() {
+  const b = sahne.baslangic;
+  mod = 'gercek'; durakNo = -1; gorunurlukAyarla();
+  const y = zeminBul(b.x, b.z, b.ust ?? sahne.zeminY + 8);
+  gercekYerles(new THREE.Vector3(b.x, y, b.z), aci(ileri()) - aci(yonVektor(b.bakis)));
+  bilgiGoster(sahne.ad, [sahne.bilgi || 'Yürüyerek gez.', 'B / Y: başlangıca dön'], 'Gerçek boyut');
+}
+function baslat() { if (sahne.tur === 'maket') maketKur(); else gercekBaslat(); }
+
+// yürüme alanı (sahne.alan, model metresi): p bu kutunun içinde mi?
+function alanda(p) {
+  const a = sahne.alan;
+  return !a || (p.x >= a.x1 && p.x <= a.x2 && p.z >= a.z1 && p.z <= a.z2);
+}
+// önizlemede alanın dışına çıkılmasın: ayak dışarıdaysa kenara geri çek (kenar boyunca kayar)
+function alandaTut() {
+  const a = sahne.alan; if (!a || mod !== 'gercek') return;
+  const p = dunya.worldToLocal(ayak()), q = p.clone();
+  q.x = THREE.MathUtils.clamp(q.x, a.x1, a.x2); q.z = THREE.MathUtils.clamp(q.z, a.z1, a.z2);
+  if (q.equals(p)) return;
+  camera.position.add(dunya.localToWorld(q).sub(dunya.localToWorld(p)).setY(0));
 }
 
 function gercekYerles(p, yaw) {
@@ -178,14 +357,14 @@ async function durakGit(i) {
   const d = sahne.duraklar[i];
   await karart(1);
   mod = 'gercek'; gorunurlukAyarla();
-  const y = zeminBul(d.x, d.z, sahne.zeminY + 8);
+  const y = zeminBul(d.x, d.z, d.ust ?? sahne.zeminY + 8);   // ust: kapalı yerlerde tavanın altından ara
   gercekYerles(new THREE.Vector3(d.x, y, d.z), aci(ileri()) - aci(yonVektor(d.yon)));
   durakNo = i;
   bilgiGoster(d.ad, [d.bilgi], `Durak ${i + 1} / ${sahne.duraklar.length}`);
   await karart(0); mesgul = false;
 }
 
-async function maketeDon() { if (mesgul) return; mesgul = true; await karart(1); maketKur(); await karart(0); mesgul = false; }
+async function maketeDon() { if (mesgul) return; mesgul = true; await karart(1); baslat(); await karart(0); mesgul = false; }
 
 // tetik: ışının değdiği yere git (maketteyken gerçek boyuta geçerek)
 async function isinla(origin, dir) {
@@ -194,6 +373,7 @@ async function isinla(origin, dir) {
   const h = ray.intersectObjects(hedefler(), false)[0];
   if (!h) return;
   const p = dunya.worldToLocal(h.point.clone());
+  if (!alanda(p)) return;                 // yürüme alanının dışına ışınlanılmaz
   const tersQ = dunya.quaternion.clone().invert();
   const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).applyQuaternion(tersQ) : Y.clone();
   const isinYonu = dir.clone().applyQuaternion(tersQ); isinYonu.y = 0; isinYonu.normalize();
@@ -224,7 +404,7 @@ function bilgiGoster(baslik, satirlar, ust) {
   baslikPanel.visible = true; baslikPanel.material.opacity = 1; baslikSure = 5;
 }
 
-function sonrakiDurak() { durakGit((durakNo + 1) % sahne.duraklar.length); }
+function sonrakiDurak() { if (sahne.duraklar && sahne.duraklar.length) durakGit((durakNo + 1) % sahne.duraklar.length); }
 
 // ---------- kumandalar ----------
 const kumandalar = [];
@@ -298,8 +478,9 @@ addEventListener('keyup', (e) => (tuslar[e.code] = false));
 function onizlemeHareket(dt) {
   camera.rotation.set(pitchK, yawK, 0, 'YXZ');
   const hiz = 1.4 * dt, f = ileri();
-  if (tuslar.KeyW) camera.position.addScaledVector(f, hiz);
-  if (tuslar.KeyS) camera.position.addScaledVector(f, -hiz);
+  if (tuslar.KeyW) yuru(f.clone().multiplyScalar(hiz));
+  if (tuslar.KeyS) yuru(f.clone().multiplyScalar(-hiz));
+  alandaTut();
   if (mod === 'maket' && (tuslar.ArrowLeft || tuslar.ArrowRight))
     etrafindaDondur(dunya.localToWorld(new THREE.Vector3(sahne.maketMerkez.x, sahne.zeminY, sahne.maketMerkez.z)), (tuslar.ArrowLeft ? 1 : -1) * 50 * DERECE * dt);
 }
@@ -311,25 +492,41 @@ function menuCiz() {
   $('sahneler').innerHTML = '';
   SAHNELER.forEach((s, i) => {
     const d = document.createElement('div'); d.className = 'kart' + (i === seciliNo ? ' secili' : '');
-    d.innerHTML = `<b>${s.ad}</b><span>${s.tur === 'maket' ? 'Maket + gerçek boyut' : 'Gerçek boyut'}</span>`;
+    d.innerHTML = `<b>${s.ad}</b><span>${s.tur === 'maket' ? 'Maket + gerçek boyut' : 'Gerçek boyut' + (s.alanYazi ? ' · ' + s.alanYazi : '')}</span>`;
     d.onclick = () => { seciliNo = i; menuCiz(); sahneYukle(i); };
     $('sahneler').appendChild(d);
   });
 }
 const loader = new GLTFLoader();
 let yuklenen = -1;
+const modeller = {};   // aynı model dosyasını kullanan sahneler (Anıtkabir'in 3 alanı) bir kez yüklenir
+const yukleniyor = new Set();
 function sahneYukle(i) {
   if (yuklenen === i) return;
   yuklenen = i; sahne = SAHNELER[i];
   ['vrDugme', 'karmaDugme', 'onizleDugme'].forEach((id) => ($(id).disabled = true));
   if (model) { dunya.remove(model); model = null; }
-  $('durum').textContent = sahne.ad + ' yükleniyor…';
-  loader.load(sahne.model, (g) => {
-    if (yuklenen !== i) return;
-    model = g.scene; dunya.add(model);
+  const hazir = () => {
+    model = modeller[sahne.model]; dunya.add(model); hedefListe = null;
     $('durum').textContent = sahne.ad + ' hazır.';
     xrKontrol();
     $('onizleDugme').disabled = false;
+  };
+  if (modeller[sahne.model]) { hazir(); return; }
+  $('durum').textContent = sahne.ad + ' yükleniyor…';
+  const yol = sahne.model, ayar = sahne;
+  if (yukleniyor.has(yol)) return;          // aynı dosya zaten iniyor; bitince hazir() çağrılır
+  yukleniyor.add(yol);
+  loader.load(yol, (g) => {
+    yukleniyor.delete(yol);
+    const m = g.scene;                        // düzeltmeler (sahneler.js) bir kez uygulanır
+    const secili = sahne; sahne = ayar;      // düzeltme ayarları yüklemeyi başlatan sahneden
+    model = m; parcaKaldir(); duvarEkle(); basamakEkle(); model = null;
+    for (const ad of ayar.detaylar || []) if (DETAYLAR[ad]) m.add(DETAYLAR[ad]());   // detaylar.js
+    sahne = secili;
+    m.traverse((o) => { if (o.isMesh) o.geometry.computeBoundsTree(); });
+    modeller[yol] = m;
+    if (sahne.model === yol) hazir();         // bu arada aynı modeli kullanan başka alan seçildiyse o açılır
   }, (e) => { if (e.total) $('durum').textContent = `${sahne.ad} yükleniyor… %${Math.round(e.loaded / e.total * 100)}`; },
   () => { $('durum').textContent = 'Model yüklenemedi: ' + sahne.model; });
 }
@@ -351,8 +548,9 @@ $('vrDugme').onclick = () => oturumBaslat('immersive-vr').catch((e) => ($('durum
 $('karmaDugme').onclick = () => oturumBaslat('immersive-ar').catch((e) => ($('durum').textContent = 'Karma mod açılamadı: ' + e.message));
 $('onizleDugme').onclick = () => {
   onizleme = true; $('giris').style.display = 'none'; $('yardim').style.display = 'block';
-  camera.position.set(0, 1.6, 0); yawK = 0; pitchK = -0.35; camera.rotation.set(pitchK, yawK, 0, 'YXZ'); camera.updateMatrixWorld(true);
-  maketKur();
+  camera.position.set(0, 1.6, 0); yawK = 0; pitchK = sahne.tur === 'maket' ? -0.35 : -0.05;
+  camera.rotation.set(pitchK, yawK, 0, 'YXZ'); camera.updateMatrixWorld(true);
+  baslat();
 };
 function menuyeDon() {
   onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none';
@@ -365,9 +563,9 @@ const saat = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(saat.getDelta(), 0.1);
   if (renderer.xr.isPresenting) {
-    if (yerlesBekle > 0 && --yerlesBekle === 0 && model) maketKur();
-    if (model && yerlesBekle === 0) kumandaOku(dt);
-  } else if (onizleme && model) onizlemeHareket(dt);
+    if (yerlesBekle > 0 && --yerlesBekle === 0 && model) baslat();
+    if (model && yerlesBekle === 0) { kumandaOku(dt); zeminTakip(dt); }
+  } else if (onizleme && model) { onizlemeHareket(dt); zeminTakip(dt); }
 
   const m = karartma.material;
   if (m.opacity !== karartmaHedef) {
