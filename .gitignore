@@ -1,0 +1,10 @@
+# Sergi3D: GitHub'a yalnızca VR turu ve modeller gider.
+# Sergi ekranı, ayarlar, diff dosyaları ve yedekler bilgisayarda kalır.
+/*
+!/.gitignore
+!/vr/
+/vr/onizle.bat
+/vr/onizle.ps1
+!/modeller/
+/modeller/*
+!/modeller/*.glb
