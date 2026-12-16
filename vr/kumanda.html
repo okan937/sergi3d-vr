@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sanal Tur — Kumanda</title>
+<meta name="theme-color" content="#0c0b0a">
+<link rel="icon" href="simge-192.png">
+<link rel="stylesheet" href="../kutuphane/fontlar.css">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #0c0b0a; color: #efe7da; font-family: 'Manrope', system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+  h1 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 34px; margin: 4px 0 2px; }
+  .alt { color: #c9a96e; letter-spacing: 3px; text-transform: uppercase; font-size: 12px; }
+  #baglanti { display: flex; gap: 10px; align-items: center; margin: 18px 0 8px; flex-wrap: wrap; }
+  #baglanti input { font: 700 26px 'Manrope', sans-serif; width: 120px; letter-spacing: 6px; text-align: center; padding: 8px;
+    border-radius: 8px; border: 1px solid #5a4a30; background: #17140f; color: #efe7da; }
+  #durumNokta { width: 12px; height: 12px; border-radius: 50%; background: #6b5d48; flex: none; }
+  #durumNokta.acik { background: #8fd16f; box-shadow: 0 0 10px #8fd16f; }
+  #durumYazi { font-size: 14px; color: #b9ad99; }
+  #simdi { margin: 10px 0 16px; padding: 14px 16px; border: 1px solid #5a4a30; border-radius: 10px; background: rgba(201,169,110,.08); }
+  #simdi small { color: #c9a96e; letter-spacing: 2px; text-transform: uppercase; font-size: 11px; }
+  #simdi b { display: block; font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 600; margin-top: 2px; }
+  #simdi span { font-size: 13px; color: #b9ad99; }
+  #sahneler { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  button { font: 600 16px 'Manrope', sans-serif; padding: 16px 12px; border-radius: 10px; border: 1px solid #5a4a30;
+    background: rgba(255,255,255,.04); color: #efe7da; cursor: pointer; text-align: left; min-height: 64px; }
+  button:active { transform: scale(.98); }
+  button.secili { border-color: #c9a96e; background: rgba(201,169,110,.22); }
+  button.bekliyor { border-color: #c9a96e; animation: nabiz 0.9s infinite alternate; }
+  @keyframes nabiz { to { background: rgba(201,169,110,.3); } }
+  button:disabled { opacity: .35; }
+  button small { display: block; font-weight: 400; font-size: 12px; color: #b9ad99; margin-top: 3px; }
+  #eylemler { display: flex; gap: 10px; margin: 18px 0 0; flex-wrap: wrap; }
+  #eylemler button { flex: 1 1 140px; text-align: center; }
+  .not { font-size: 13px; color: #8f8574; margin-top: 22px; line-height: 1.6; }
+  .uyari { color: #e0b36a; }
+</style>
+</head>
+<body>
+<main>
+  <div class="alt">Sanal Tur · Uzaktan kumanda</div>
+  <h1>Kumanda</h1>
+  <div id="baglanti">
+    <input id="kod" inputmode="numeric" maxlength="4" placeholder="kod" aria-label="Gözlükteki 4 haneli kod">
+    <span id="durumNokta"></span><span id="durumYazi">Gözlükteki 4 haneli kodu yaz.</span>
+  </div>
+  <div id="simdi"><small>Gözlükte şu an</small><b id="simdiAd">—</b><span id="simdiAlt">Bilgi bekleniyor…</span></div>
+  <div id="sahneler"></div>
+  <div id="eylemler">
+    <button id="basa">↺ Başlangıç noktasına al</button>
+    <button id="durak" hidden>→ Sonraki durak</button>
+    <button id="solaDon" hidden>⟲ Modeli çevir</button>
+    <button id="sagaDon" hidden>Modeli çevir ⟳</button>
+  </div>
+  <div class="not">
+    Gözlükte turu bir kez <b>Gözlükle Başlat</b> ile açın; sonra sahneleri buradan değiştirebilirsiniz.
+    Gözlük ana menüdeyken seçilen sahne yalnızca menüde işaretlenir.<br>
+    Kumanda için gözlüğün ve bu cihazın internete bağlı olması gerekir (aynı Wi-Fi şart değil; telefon hotspot'u da olur).
+  </div>
+</main>
+<script type="importmap">
+{ "imports": { "three": "./kutuphane/three/three.module.min.js" } }
+</script>
+<script type="module">
+import { SAHNELER } from './sahneler.js';
+import { baglan } from './kumanda.js';
+
+const $ = (id) => document.getElementById(id);
+let baglanti = null, durum = null, bekleyen = null;
+
+// sahne düğmeleri
+SAHNELER.forEach((s) => {
+  const b = document.createElement('button'); b.dataset.id = s.id;
+  b.innerHTML = `${s.ad}<small>${s.tur === 'maket' ? 'Maket + gerçek boyut' : (s.alanYazi || 'Gerçek boyut')}</small>`;
+  b.onclick = () => { if (!baglanti) return; bekleyen = s.id; ciz(); baglanti.gonder({ tip: 'sahne', id: s.id }); if (navigator.vibrate) navigator.vibrate(30); };
+  $('sahneler').appendChild(b);
+});
+$('basa').onclick = () => baglanti && baglanti.gonder({ tip: 'basa' });
+$('durak').onclick = () => baglanti && baglanti.gonder({ tip: 'durak' });
+$('solaDon').onclick = () => baglanti && baglanti.gonder({ tip: 'dondur', derece: 45 });
+$('sagaDon').onclick = () => baglanti && baglanti.gonder({ tip: 'dondur', derece: -45 });
+
+function ciz() {
+  const s = durum && SAHNELER.find((x) => x.id === durum.sahne);
+  if (durum && bekleyen === durum.sahne) bekleyen = null;
+  document.querySelectorAll('#sahneler button').forEach((b) => {
+    b.classList.toggle('secili', !!s && b.dataset.id === s.id);
+    b.classList.toggle('bekliyor', b.dataset.id === bekleyen);
+  });
+  $('simdiAd').textContent = s ? s.ad : '—';
+  $('simdiAlt').innerHTML = !durum ? 'Bilgi bekleniyor… (gözlükte tur açık mı?)'
+    : durum.vr ? 'Gözlükte, VR içinde.'
+    : durum.onizleme ? 'Bilgisayar önizlemesinde.'
+    : '<span class="uyari">Gözlük ana menüde: sahneyi değiştirmek için önce “Gözlükle Başlat”a basılmalı.</span>';
+  $('durak').hidden = !(durum && durum.duraklar > 0);
+  $('solaDon').hidden = $('sagaDon').hidden = !(durum && durum.dondur);
+}
+
+function kodlaBaglan(kod) {
+  if (baglanti) baglanti.kapat();
+  durum = null; ciz();
+  try { localStorage.setItem('sanaltur_kumanda_kod', kod); } catch (e) {}
+  $('durumYazi').textContent = 'Bağlanıyor…';
+  baglanti = baglan(kod, 'kumanda', {
+    onDurum: (b) => {
+      $('durumNokta').classList.toggle('acik', b);
+      $('durumYazi').textContent = b ? `Bağlı · kod ${kod}` : 'Bağlantı yok, yeniden deneniyor…';
+      if (b) baglanti.gonder({ tip: 'sor' });
+    },
+    onMesaj: (d) => { durum = d; ciz(); }
+  });
+}
+$('kod').addEventListener('input', (e) => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+  if (e.target.value.length === 4) { e.target.blur(); kodlaBaglan(e.target.value); }
+});
+let eski = null; try { eski = localStorage.getItem('sanaltur_kumanda_kod'); } catch (e) {}
+if (eski) { $('kod').value = eski; kodlaBaglan(eski); }
+ciz();
+</script>
+</body>
+</html>

@@ -103,7 +103,7 @@ function sar(g, metin, en) {
 const bilek = yaziPaneli(0.24, 0.17);
 bilek.position.set(0, 0.06, 0.06); bilek.rotation.x = -1.0;
 const baslikPanel = yaziPaneli(1.2, 0.45);
-baslikPanel.visible = false;
+baslikPanel.visible = false; baslikPanel.renderOrder = 1000;
 scene.add(baslikPanel);
 let baslikSure = 0;
 
@@ -119,7 +119,17 @@ let onizleme = false;
 // ---------- yardımcılar: kullanıcının ayağı ve bakışı ----------
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
 function bakisKamerasi() { return renderer.xr.isPresenting ? renderer.xr.getCamera() : camera; }
-function ayak() { const p = new THREE.Vector3(); bakisKamerasi().getWorldPosition(p); p.y = 0; return p; }
+// ayakY: gerçek boyutta "ayağın" dünyadaki yüksekliği. Gözlükte sahne başında göz yüksekliği ölçülür ve
+// ayak, gözün GOZ_BOYU metre altına konur: oturan, kısa ya da gözlüğün zemin ayarı yanlış olan ziyaretçi de
+// sahneyi ayakta duran bir yetişkinin gözünden görür (eğilip doğrulmak yine işler).
+const GOZ_BOYU = 1.62;
+let ayakY = 0;
+function ayak() { const p = new THREE.Vector3(); bakisKamerasi().getWorldPosition(p); p.y = ayakY; return p; }
+function gozOlc() {
+  if (!renderer.xr.isPresenting || karma) { ayakY = 0; return; }
+  const g = bakisKamerasi().getWorldPosition(new THREE.Vector3()).y;
+  ayakY = g > 0.3 ? g - GOZ_BOYU : 0;            // ölçüm anlamsızsa (izleme yok) dokunma
+}
 function ileri() {
   const d = new THREE.Vector3(0, 0, -1).applyQuaternion(bakisKamerasi().getWorldQuaternion(_q));
   d.y = 0; if (d.lengthSq() < 1e-6) d.set(0, 0, -1); return d.normalize();
@@ -325,7 +335,7 @@ function basamakEkle() {
 
 // ---------- modlar ----------
 function maketKur() {
-  mod = 'maket'; durakNo = -1; gorunurlukAyarla();
+  mod = 'maket'; durakNo = -1; ayakY = 0; gorunurlukAyarla();
   const b = sahne.baslangic;
   const F = ayak().addScaledVector(ileri(), 0.5); F.y = 0.01;
   const yaw = aci(ileri()) - aci(yonVektor(b.bakis));
@@ -336,10 +346,11 @@ function maketKur() {
 // gerçek boyut sahnesi: başlangıç noktasına, bakış yönüne çevrilmiş olarak yerleş
 function gercekBaslat() {
   const b = sahne.baslangic;
-  mod = 'gercek'; durakNo = -1; gorunurlukAyarla();
+  mod = 'gercek'; durakNo = -1; gozOlc(); gorunurlukAyarla();
   const y = zeminBul(b.x, b.z, b.ust ?? sahne.zeminY + 8);
   gercekYerles(new THREE.Vector3(b.x, y, b.z), aci(ileri()) - aci(yonVektor(b.bakis)));
-  bilgiGoster(sahne.ad, [sahne.bilgi || 'Yürüyerek gez.', ...(sahne.dondur ? ['Sol çubuk: modeli döndür'] : []), 'B / Y: başlangıca dön'], 'Gerçek boyut');
+  bilgiGoster(sahne.ad, [sahne.bilgi || 'Yürüyerek gez.', ...(sahne.dondur ? ['Sol çubuk: modeli döndür'] : []), 'B / Y: başlangıca dön · basılı tut: sahne menüsü'], 'Gerçek boyut');
+  durumYolla();
 }
 function baslat() { if (sahne.tur === 'maket') maketKur(); else gercekBaslat(); }
 
@@ -375,7 +386,7 @@ async function durakGit(i) {
   await karart(0); mesgul = false;
 }
 
-async function maketeDon() { if (mesgul) return; mesgul = true; await karart(1); baslat(); await karart(0); mesgul = false; }
+async function maketeDon() { if (mesgul || !model) return; mesgul = true; await karart(1); baslat(); await karart(0); mesgul = false; }
 
 // tetik: ışının değdiği yere git (maketteyken gerçek boyuta geçerek)
 async function isinla(origin, dir) {
@@ -392,6 +403,7 @@ async function isinla(origin, dir) {
 
   mesgul = true;
   await karart(1);
+  if (mod !== 'gercek') gozOlc();
   mod = 'gercek'; gorunurlukAyarla();
   const ESIK = sahne.zeminY + 8;          // bundan yüksek yüzeylere çıkılmaz (çatı, kule tepesi)
   let c = p.clone();
@@ -417,6 +429,119 @@ function bilgiGoster(baslik, satirlar, ust) {
 
 function sonrakiDurak() { if (sahne.duraklar && sahne.duraklar.length) durakGit((durakNo + 1) % sahne.duraklar.length); }
 
+// ---------- VR içinde sahne menüsü (B/Y basılı tut) ----------
+const MENU_SUTUN = 2, MENU_SATIR_H = 86, MENU_UST = 150;
+const vrMenuTuval = document.createElement('canvas');
+vrMenuTuval.width = 1024;
+vrMenuTuval.height = MENU_UST + Math.ceil(SAHNELER.length / MENU_SUTUN) * MENU_SATIR_H + 130;
+const vrMenuDoku = new THREE.CanvasTexture(vrMenuTuval); vrMenuDoku.colorSpace = THREE.SRGBColorSpace;
+const vrMenu = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3 * vrMenuTuval.height / 1024),
+  new THREE.MeshBasicMaterial({ map: vrMenuDoku, transparent: true, depthTest: false, fog: false }));
+vrMenu.renderOrder = 1001; vrMenu.visible = false; scene.add(vrMenu);
+function vrMenuDugmeler() {      // [x, y, w, h, eylem] (tuval pikseli)
+  const l = [], w = (1024 - 60 - 20) / MENU_SUTUN;
+  SAHNELER.forEach((s, i) => l.push([30 + (i % MENU_SUTUN) * (w + 20), MENU_UST + Math.floor(i / MENU_SUTUN) * MENU_SATIR_H, w, MENU_SATIR_H - 16, i]));
+  const y = vrMenuTuval.height - 110;
+  l.push([30, y, 472, 80, 'kapat'], [522, y, 472, 80, 'cik']);
+  return l;
+}
+function vrMenuCiz() {
+  const g = vrMenuTuval.getContext('2d'), W = vrMenuTuval.width, H = vrMenuTuval.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(14,12,10,0.94)'; yuvarlak(g, 0, 0, W, H, 30); g.fill();
+  g.strokeStyle = '#c9a96e'; g.lineWidth = 4; yuvarlak(g, 2, 2, W - 4, H - 4, 28); g.stroke();
+  g.fillStyle = '#c9a96e'; g.font = '600 30px sans-serif'; g.fillText('SAHNE SEÇ', 34, 56);
+  g.fillStyle = '#f3ece0'; g.font = 'bold 50px serif'; g.fillText(SERGI_ADI || 'Sanal Tur', 34, 112);
+  for (const [x, y, w, h, e] of vrMenuDugmeler()) {
+    const secili = typeof e === 'number' && SAHNELER[e] === sahne;
+    g.fillStyle = secili ? 'rgba(201,169,110,0.35)' : (e === 'cik' ? 'rgba(120,40,30,0.55)' : 'rgba(255,255,255,0.07)');
+    yuvarlak(g, x, y, w, h, 14); g.fill();
+    g.strokeStyle = secili ? '#c9a96e' : '#5a4a30'; g.lineWidth = 2; yuvarlak(g, x, y, w, h, 14); g.stroke();
+    g.fillStyle = '#f3ece0'; g.font = (typeof e === 'number' ? '600 34px' : 'bold 34px') + ' sans-serif';
+    const yazi = typeof e === 'number' ? SAHNELER[e].ad : (e === 'kapat' ? 'Kapat' : 'Gözlükten çık (ana menü)');
+    let t = yazi; while (g.measureText(t).width > w - 36 && t.length > 4) t = t.slice(0, -2);
+    if (t !== yazi) t = t.slice(0, -1) + '…';
+    g.fillText(t, x + 18, y + h / 2 + 12);
+  }
+  vrMenuDoku.needsUpdate = true;
+}
+function vrMenuAc() {
+  vrMenuCiz();
+  const F = bakisKamerasi().getWorldPosition(new THREE.Vector3());
+  vrMenu.position.copy(F).addScaledVector(ileri(), 1.5); vrMenu.position.y = F.y - 0.15;
+  vrMenu.lookAt(F.x, vrMenu.position.y, F.z);
+  vrMenu.visible = true;
+}
+function vrMenuKapat() { vrMenu.visible = false; }
+function vrMenuTikla(o, d) {
+  const r = new THREE.Raycaster(o, d); const h = r.intersectObject(vrMenu)[0];
+  if (!h) { vrMenuKapat(); return; }                   // menünün dışına tetik: kapat
+  const px = h.uv.x * vrMenuTuval.width, py = (1 - h.uv.y) * vrMenuTuval.height;
+  for (const [x, y, w, hh, e] of vrMenuDugmeler()) {
+    if (px < x || px > x + w || py < y || py > y + hh) continue;
+    vrMenuKapat();
+    if (e === 'kapat') return;
+    if (e === 'cik') { const ss = renderer.xr.getSession(); if (ss) ss.end(); return; }
+    sahneAc(e);
+    return;
+  }
+}
+
+// Sahne değiştir: menüde seçer; gözlükteyken kararıp yeni sahneyi yükler ve başlatır (uzaktan kumanda da bunu kullanır)
+let vrBaslatBekle = false;
+async function sahneAc(i) {
+  if (i < 0 || i >= SAHNELER.length) return;
+  seciliNo = i; menuCiz();
+  if (renderer.xr.isPresenting) {
+    if (mesgul) return;
+    mesgul = true;
+    baslikPanel.yaz(SAHNELER[i].ad, ['Yükleniyor…'], 'Sıradaki sahne');
+    const F = bakisKamerasi().getWorldPosition(new THREE.Vector3());
+    baslikPanel.position.copy(F).addScaledVector(ileri(), 2.2); baslikPanel.position.y = F.y - 0.1; baslikPanel.lookAt(F);
+    baslikPanel.visible = true; baslikPanel.material.opacity = 1; baslikSure = 60;
+    await karart(1);
+    vrBaslatBekle = true;
+    sahneYukle(i, true);                      // hazır olunca döngü başlatır ve aydınlatır
+  } else if (onizleme) {
+    vrBaslatBekle = true; sahneYukle(i, true);
+  } else sahneYukle(i);
+  durumYolla();
+}
+async function vrSahneBaslat() {
+  vrBaslatBekle = false;
+  if (onizleme && !renderer.xr.isPresenting) {
+    camera.position.set(0, 1.6, 0); yawK = 0; pitchK = sahne.tur === 'maket' ? -0.35 : -0.05;
+    camera.rotation.set(pitchK, yawK, 0, 'YXZ'); camera.updateMatrixWorld(true);
+    baslat(); mesgul = false; return;
+  }
+  baslat();
+  await karart(0); mesgul = false;
+}
+
+// ---------- uzaktan kumanda (telefon/bilgisayar: kumanda.html) ----------
+let kumanda = null;
+const KOD = (() => { try { return localStorage.getItem('sanaltur_kod'); } catch (e) { return null; } })();
+function durumYolla() {
+  if (!kumanda) return;
+  kumanda.gonder({ sahne: sahne ? sahne.id : null, vr: renderer.xr.isPresenting, onizleme, mod, durak: durakNo,
+    duraklar: (sahne && sahne.duraklar || []).length, dondur: !!(sahne && sahne.dondur), zaman: Date.now() });
+}
+function komutAl(k) {
+  if (!k || !k.tip) return;
+  if (k.tip === 'sahne') { const i = SAHNELER.findIndex((s) => s.id === k.id); if (i >= 0) sahneAc(i); }
+  else if (k.tip === 'basa') maketeDon();
+  else if (k.tip === 'durak') sonrakiDurak();
+  else if (k.tip === 'dondur' && sahne && sahne.dondur) modelDondur((k.derece || 0) * DERECE);
+  else if (k.tip === 'sor') durumYolla();
+}
+import('./kumanda.js').then(({ odaKodu, baglan }) => {
+  const kod = odaKodu();
+  const yaz = (b) => { const d = $('kumandaBilgi'); if (d) d.innerHTML = `Kumanda kodu: <b>${kod}</b> · ${b ? '<span class="acik">bağlı</span>' : 'bağlanıyor…'} · telefondan <b>kumanda.html</b>`; };
+  yaz(false);
+  kumanda = baglan(kod, 'gozluk', { onDurum: (b) => { yaz(b); if (b) durumYolla(); }, onMesaj: komutAl });
+}).catch(() => { const d = $('kumandaBilgi'); if (d) d.textContent = 'Uzaktan kumanda kullanılamıyor (internet yok).'; });
+void KOD;
+
 // ---------- kumandalar ----------
 const kumandalar = [];
 for (let i = 0; i < 2; i++) {
@@ -437,7 +562,9 @@ for (let i = 0; i < 2; i++) {
   k.addEventListener('select', () => {
     const o = new THREE.Vector3(), q = new THREE.Quaternion();
     k.getWorldPosition(o); k.getWorldQuaternion(q);
-    isinla(o, new THREE.Vector3(0, 0, -1).applyQuaternion(q));
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    if (vrMenu.visible) { vrMenuTikla(o, d); return; }
+    isinla(o, d);
   });
   scene.add(k, tutamak);
   kumandalar.push(k);
@@ -449,8 +576,12 @@ function kumandaOku(dt) {
     k.cizgi.scale.z = mod === 'maket' ? 4 : 80;
     const b = gp.buttons.map((x) => x && x.pressed), once = k.onceki || [];
     if (b[4] && !once[4]) sonrakiDurak();          // A / X
-    if (b[5] && !once[5] && mod === 'gercek') maketeDon(); // B / Y
+    // B / Y: kısa bas = başlangıca dön; 0,7 sn basılı tut = sahne menüsü (aç/kapat)
+    if (b[5] && !once[5]) k.basBas = performance.now(), k.uzunOldu = false;
+    if (b[5] && !k.uzunOldu && performance.now() - k.basBas > 700) { k.uzunOldu = true; vrMenu.visible ? vrMenuKapat() : vrMenuAc(); }
+    if (!b[5] && once[5] && !k.uzunOldu && !vrMenu.visible) maketeDon();
     k.onceki = b;
+    if (vrMenu.visible) continue;                   // menü açıkken çubuklar sahneyi oynatmaz
     const ax = gp.axes[2] || 0;
     if (mod === 'maket') {
       if (Math.abs(ax) > 0.25) etrafindaDondur(dunya.localToWorld(new THREE.Vector3(sahne.maketMerkez.x, sahne.zeminY, sahne.maketMerkez.z)), -ax * 50 * DERECE * dt);
@@ -524,8 +655,9 @@ let yuklenen = -1;
 const modeller = {};   // aynı model dosyasını kullanan sahneler (Anıtkabir'in 3 alanı) bir kez yüklenir
 const yukleniyor = new Set();
 const anahtar = (s) => s.model || 'kod:' + s.id;   // önbellek anahtarı
-function sahneYukle(i) {
-  if (yuklenen === i) return;
+function sahneYukle(i, zorla = false) {
+  if (yuklenen === i && !zorla) return;
+  if (yuklenen === i && model) { if (vrBaslatBekle) vrSahneBaslat(); return; }
   yuklenen = i; sahne = SAHNELER[i];
   ['vrDugme', 'karmaDugme', 'onizleDugme'].forEach((id) => ($(id).disabled = true));
   if (model) { dunya.remove(model); model = null; }
@@ -541,6 +673,8 @@ function sahneYukle(i) {
     $('durum').textContent = sahne.ad + ' hazır.';
     xrKontrol();
     $('onizleDugme').disabled = false;
+    if (vrBaslatBekle) vrSahneBaslat();
+    durumYolla();
   };
   if (modeller[anahtar(sahne)]) { hazir(); return; }
   $('durum').textContent = sahne.ad + ' yükleniyor…';
@@ -583,8 +717,16 @@ function sahneYukle(i) {
     m.traverse((o) => { if (o.isMesh) o.geometry.computeBoundsTree(); });
     modeller[yol] = m;
     if (anahtar(sahne) === yol) hazir();      // bu arada aynı modeli kullanan başka alan seçildiyse o açılır
-  }), (e) => { if (e.total) $('durum').textContent = `${sahne.ad} yükleniyor… %${Math.round(e.loaded / e.total * 100)}`; },
-  () => { $('durum').textContent = 'Model yüklenemedi: ' + sahne.model; });
+  }), (e) => {
+    if (!e.total) return;
+    const yuzde = Math.round(e.loaded / e.total * 100);
+    $('durum').textContent = `${sahne.ad} yükleniyor… %${yuzde}`;
+    if (vrBaslatBekle && renderer.xr.isPresenting && (yuzde % 10 === 0)) baslikPanel.yaz(sahne.ad, [`Yükleniyor… %${yuzde}`], 'Sıradaki sahne');
+  },
+  () => {
+    $('durum').textContent = 'Model yüklenemedi: ' + sahne.model; yukleniyor.delete(yol);
+    if (vrBaslatBekle) { vrBaslatBekle = false; baslikPanel.yaz(sahne.ad, ['Yüklenemedi.'], 'Hata'); karart(0).then(() => (mesgul = false)); }
+  });
 }
 async function xrKontrol() {
   if (!navigator.xr) { $('durum').textContent += ' (Bu tarayıcıda VR yok — önizleme kullanılabilir. Gözlükte HTTPS adresinden açın.)'; return; }
@@ -594,7 +736,7 @@ async function xrKontrol() {
 async function oturumBaslat(tip) {
   const s = await navigator.xr.requestSession(tip, { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
   karma = tip === 'immersive-ar';
-  s.addEventListener('end', () => { karma = false; menuyeDon(); });
+  s.addEventListener('end', () => { karma = false; ayakY = 0; vrMenu.visible = false; mesgul = false; vrBaslatBekle = false; karartma.material.opacity = 0; karartmaHedef = 0; menuyeDon(); durumYolla(); });
   await renderer.xr.setSession(s);
   renderer.xr.setFoveation(1);
   $('giris').style.display = 'none';
@@ -610,7 +752,7 @@ $('onizleDugme').onclick = () => {
 };
 function menuyeDon() {
   onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none';
-  baslikPanel.visible = false;
+  baslikPanel.visible = false; durumYolla();
 }
 menuCiz(); sahneYukle(0);
 

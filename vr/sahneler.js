@@ -40,7 +40,7 @@ const ANITKABIR = {
     ],
     maketteGizle: ['zemin'],       // modelin kendi zemini (gerçek boyutta düz yer diski gizlenir)
     karmadaGizle: ['zemin'],       // salonda (karma gerçeklik) gizlenen parçalar
-    detaylar: ['seref_holu', 'anitkabir_cevre'],   // detaylar.js: Şeref Holü (taş duvar, nişler, meşaleler,
+    detaylar: ['seref_holu', 'anitkabir_cevre', 'aslanli_yol_derz', 'aslan_olcek'],   // detaylar.js: Şeref Holü (taş duvar, nişler, meşaleler,
                                    // mermer zemin, tavan, pencere kafesi, lahit, kordonlar); meydanın kilim
                                    // desenli zemini; çevredeki park ağaçları
 };

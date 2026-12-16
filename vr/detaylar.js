@@ -1151,6 +1151,37 @@ function bayrak(kok, x, y, z, direkBoy = 6, en = 1.8) {
   return G;
 }
 
+// Aslanlı Yol aslanları: modelde kaidesiyle 3,7 m; gerçekte kaide dahil en çok ≈2 m.
+// Her aslan, taban ortası sabit kalacak şekilde küçültülür (yerinden kaymaz, kaidesi yere oturur).
+const ASLAN_BOY = 2.0;
+export function aslan_olcek(kok) {
+  kok.updateMatrixWorld(true);
+  const ters = kok.matrixWorld.clone().invert(), kutu = new THREE.Box3();
+  const aslanlar = []; kok.traverse((o) => { if (/^aslan_\d+$/.test(o.name)) aslanlar.push(o); });
+  for (const o of aslanlar) {
+    kutu.setFromObject(o).applyMatrix4(ters);                      // kök metresinde
+    const h = kutu.max.y - kutu.min.y; if (h <= ASLAN_BOY) continue;
+    const k = ASLAN_BOY / h, c = new THREE.Vector3((kutu.min.x + kutu.max.x) / 2, kutu.min.y, (kutu.min.z + kutu.max.z) / 2);
+    const A = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)
+      .multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    const Pk = new THREE.Matrix4().multiplyMatrices(ters, o.parent.matrixWorld);      // ebeveyn → kök
+    const yeni = Pk.clone().invert().multiply(A).multiply(Pk).multiply(o.matrix);
+    yeni.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true);
+  }
+  return new THREE.Group();
+}
+
+// Aslanlı Yol: modelde taşların arası yarım metre derin ve geniş (gerçekte ≈5 cm çim aralık).
+// Taşların hemen altına (≈5 cm) çimli bir zemin konur; aralıklar sığ çim derzlere döner. Üstünde yürünür.
+export function aslanli_yol_derz() {
+  const G = new THREE.Group(); G.name = 'detay_aslanli_derz';
+  const d = cimen(); d.repeat.set(47.3 / 6, 248 / 6);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(47.3, 248), new THREE.MeshStandardMaterial({ map: d, color: 0x9aa078, roughness: 1 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(-42.8 + 47.3 / 2, -31.6, -432 + 248 / 2);
+  G.add(m);
+  return G;
+}
+
 // ---------- Haydarpaşa Garı: peronlar, raylar, katener direkleri, rıhtım ve deniz ----------
 // Gar modeli (ölçek 600) kökte; raylar x boyunca uzanır, binanın doğusunda (+x) peronlar.
 const GAR_HATLAR = [-21.8, -9.9, -3.2, 5.0];          // modeldeki hatların z eksenleri (metre)
@@ -1528,4 +1559,4 @@ export function togg_salon(kok) {
 // sahneler.js'teki "detaylar" listesinde adıyla çağrılır
 export const DETAYLAR = { seref_holu, anitkabir_cevre, galata_cevre, kaan_cevre, kaan_teker,
   anka_cevre, anka_ayrinti, anadolu_cevre, anadolu_gemi, altay_cevre, turksat_uzay,
-  gar_cevre, haracoglu_cevre, orhun_cevre, kizilelma_ayrinti, kizilelma_cevre, milden_cevre, togg_salon };
+  aslanli_yol_derz, aslan_olcek, gar_cevre, haracoglu_cevre, orhun_cevre, kizilelma_ayrinti, kizilelma_cevre, milden_cevre, togg_salon };

@@ -1,10 +1,10 @@
 // Sanal Tur — çevrimdışı paket listesi (hem sw.js hem index.html kullanır).
 // Modeller (.glb) buraya yazılmaz: sahneler.js içinden otomatik bulunur.
 // Model dosyasının İÇERİĞİNİ aynı adla değiştirirseniz SURUM'u bir artırın (gözlükteki eski kopya yenilensin).
-self.SURUM = 'sanaltur-3';
+self.SURUM = 'sanaltur-4';
 self.DOSYALAR = [
   './', './index.html', './vr.js', './sahneler.js', './detaylar.js', './cevrimdisi.js',
-  './manifest.webmanifest', './simge-192.png', './simge-512.png',
+  './manifest.webmanifest', './kumanda.html', './kumanda.js', './kutuphane/mqtt/mqtt.esm.js', './simge-192.png', './simge-512.png',
   './kutuphane/three/three.module.min.js',
   './kutuphane/three/addons/loaders/GLTFLoader.js',
   './kutuphane/three/addons/loaders/RGBELoader.js',
