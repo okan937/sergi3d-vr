@@ -862,14 +862,18 @@ function uyduHareketi(kok) {
   const ic = kok.userData.icerik; if (!ic) return () => {};
   const kanatlar = [];
   // model tek parça: |x| > 0,2 olan üçgenler güneş paneli kanatlarıdır; ayrı parçalara bölünür
-  const govdeler = []; ic.traverse((o) => { if (o.isMesh) govdeler.push(o); });
+  let govdeler = []; ic.traverse((o) => { if (o.isMesh) govdeler.push(o); });
+  // kanatlar ayrı parça ('kanat') ise yalnız o bölünür: gövdeye yapışık eski kanat parçaları da kalkar
+  const kanatParca = govdeler.find((o) => /kanat/.test(o.name) || /kanat/.test(o.parent && o.parent.name));
+  const esik = kanatParca ? 0 : 0.2;
+  if (kanatParca) govdeler = [kanatParca];
   for (const govde of govdeler) {
     const g = govde.geometry, pos = g.attributes.position, idx = g.index ? g.index.array : null;
     if (!idx) continue;
     const v = new THREE.Vector3(), kal = [], sol = [], sag = [];
     for (let t = 0; t < idx.length; t += 3) {
       let x = 0; for (let k = 0; k < 3; k++) x += v.fromBufferAttribute(pos, idx[t + k]).x / 3;
-      (x < -0.2 ? sol : x > 0.2 ? sag : kal).push(idx[t], idx[t + 1], idx[t + 2]);
+      (x < -esik ? sol : x > esik ? sag : kal).push(idx[t], idx[t + 1], idx[t + 2]);
     }
     if (!sol.length || !sag.length) continue;
     g.setIndex(kal);

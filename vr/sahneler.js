@@ -158,7 +158,7 @@ export const SAHNELER = [
     tur: 'gercek',
     ortam: 'uzay',
     alanYazi: 'Uzayda, gerçek boyut',
-    model: '../modeller/turksat6a-boyali.glb',   // altın folyo ve güneş panelleri için metal/pürüz dokusu
+    model: '../modeller/turksat6a-boyali-vr.glb', // boyalı model; kanatlar ayrı parça (kodla temiz panellerle değiştirilir)
     modelOlcek: 23.5,              // iki 10 m'lik güneş paneli kanadıyla ≈23 m
     dondur: true,
     zeminY: 3.24,                  // uydunun ortası göz hizasında (uzayda süzülürsün)
