@@ -1,7 +1,7 @@
 // Sanal Tur — çevrimdışı paket listesi (hem sw.js hem index.html kullanır).
 // Modeller (.glb) buraya yazılmaz: sahneler.js içinden otomatik bulunur.
 // Model dosyasının İÇERİĞİNİ aynı adla değiştirirseniz SURUM'u bir artırın (gözlükteki eski kopya yenilensin).
-self.SURUM = 'sanaltur-4';
+self.SURUM = 'sanaltur-5';
 self.DOSYALAR = [
   './', './index.html', './vr.js', './sahneler.js', './detaylar.js', './cevrimdisi.js',
   './manifest.webmanifest', './kumanda.html', './kumanda.js', './kutuphane/mqtt/mqtt.esm.js', './simge-192.png', './simge-512.png',
@@ -11,6 +11,7 @@ self.DOSYALAR = [
   './kutuphane/three/addons/utils/BufferGeometryUtils.js',
   './kutuphane/three-mesh-bvh/index.module.js',
   '../kutuphane/fontlar.css', '../kutuphane/gunes.hdr',
+  './kutuphane/uzay/dunya.jpg', './kutuphane/uzay/dunya_puruz.jpg', './kutuphane/uzay/bulut.jpg',
   ...['cormorant-garamond-latin-500-italic', 'cormorant-garamond-latin-500-normal', 'cormorant-garamond-latin-600-italic',
       'cormorant-garamond-latin-600-normal', 'cormorant-garamond-latin-ext-500-italic', 'cormorant-garamond-latin-ext-500-normal',
       'cormorant-garamond-latin-ext-600-italic', 'cormorant-garamond-latin-ext-600-normal', 'manrope-latin-400-normal',

@@ -777,12 +777,18 @@ export function turksat_uzay(kok) {
   const yd = yildizlar(); yd.wrapS = yd.wrapT = THREE.ClampToEdgeWrapping;
   const gokyuzu = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.MeshBasicMaterial({ map: yd, side: THREE.BackSide, fog: false, depthWrite: false }));
   gokyuzu.renderOrder = -10; G.add(gokyuzu);
-  // Dünya: altta, ufku eğri görünecek kadar yakın (ölçek sahne için küçültülmüş)
-  const dd = dunyaDokusu(); dd.wrapS = THREE.RepeatWrapping;
-  const dunyaM = new THREE.Mesh(new THREE.SphereGeometry(1400, 96, 64), new THREE.MeshStandardMaterial({ map: dd, roughness: 0.9 }));
-  dunyaM.position.set(0, -1750, -900); dunyaM.rotation.z = 0.35; G.add(dunyaM);
-  const bulut = new THREE.Mesh(new THREE.SphereGeometry(1408, 96, 64), new THREE.MeshStandardMaterial({ map: bulutDokusu(), transparent: true, depthWrite: false, roughness: 1 }));
-  bulut.position.copy(dunyaM.position); bulut.rotation.z = 0.35; G.add(bulut);
+  // Dünya: altta, ufku eğri görünecek kadar yakın (ölçek sahne için küçültülmüş).
+  // Gerçek kıta haritası ve bulut dokusu kutuphane/uzay klasöründen yüklenir; Türkiye uydunun önüne gelecek şekilde döndürülür.
+  const yukle = (ad, renk) => new THREE.TextureLoader().load(`./kutuphane/uzay/${ad}`, (t) => {
+    if (renk) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  });
+  const dunyaMat = new THREE.MeshStandardMaterial({ map: yukle('dunya.jpg', true), roughnessMap: yukle('dunya_puruz.jpg'), roughness: 1, metalness: 0 });
+  const dunyaM = new THREE.Mesh(new THREE.SphereGeometry(1400, 128, 96), dunyaMat);
+  dunyaM.position.set(0, -1750, -900); dunyaM.rotation.set(-0.41, 3.95, 0); G.add(dunyaM);
+  const bulut = new THREE.Mesh(new THREE.SphereGeometry(1409, 128, 96), new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: yukle('bulut.jpg'), transparent: true, depthWrite: false, roughness: 1 }));
+  bulut.position.copy(dunyaM.position); bulut.rotation.copy(dunyaM.rotation); G.add(bulut);
+  // Dünya'dan yansıyan mavimsi ışık: uydunun gölgede kalan yüzleri (antenler) kapkara görünmesin
+  const yansima = new THREE.DirectionalLight(0x9bb8ff, 0.9); yansima.position.set(0, -1, 0.5); G.add(yansima);
   // atmosfer parıltısı (kenarda mavi hâle)
   const atm = new THREE.Mesh(new THREE.SphereGeometry(1470, 96, 64), new THREE.ShaderMaterial({
     transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false,
@@ -802,12 +808,52 @@ export function turksat_uzay(kok) {
   const L = new THREE.Vector3(-0.5, 1, 0.35).normalize(), _c = new THREE.Vector3(), _q = new THREE.Vector3();
   const hareket = uyduHareketi(kok);
   (kok.userData.guncelle ??= []).push((dt, kam) => {
-    dunyaM.rotation.y += dt * 0.004; bulut.rotation.y += dt * 0.0055;
+    dunyaM.rotation.y += dt * 0.0012; bulut.rotation.y += dt * 0.0018;
     kam.getWorldPosition(_c); _q.copy(_c).addScaledVector(L, 2600);
     gunesS.position.copy(kok.worldToLocal(_q));
     hareket(dt);
   });
   return G;
+}
+
+// Güneş paneli kanadı (Türksat 6A): gövdeye bağlayan kol + 3 panel; hücreli koyu lacivert ön yüz, açık renk arka yüz.
+// Ölçüler modelin kendi birimiyle (b: kanat boyu, en: kanat genişliği); x ekseni boyunca uzanır, z panel normali.
+let hucreDoku = null;
+function panelDokusu() {
+  if (hucreDoku) return hucreDoku;
+  hucreDoku = tuval(512, 256, (g, w, h) => {
+    g.fillStyle = '#0d1a3c'; g.fillRect(0, 0, w, h);
+    const sx = 16, sy = 8, cw = w / sx, ch = h / sy;
+    for (let i = 0; i < sx; i++) for (let j = 0; j < sy; j++) {
+      const t = 18 + ((i * 7 + j * 13) % 5) * 3;
+      g.fillStyle = `rgb(${t},${t + 26},${t + 70})`; g.fillRect(i * cw + 1.5, j * ch + 1.5, cw - 3, ch - 3);
+      g.fillStyle = 'rgba(170,185,215,0.35)'; g.fillRect(i * cw + cw * 0.25, j * ch + 1.5, 1, ch - 3); g.fillRect(i * cw + cw * 0.75, j * ch + 1.5, 1, ch - 3);
+    }
+    g.strokeStyle = '#b8c0cc'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
+  });
+  hucreDoku.colorSpace = THREE.SRGBColorSpace; hucreDoku.anisotropy = 4;
+  return hucreDoku;
+}
+function paneliKur(b, en) {
+  const K = new THREE.Group(); K.userData.carpmaz = true;
+  const kalin = en * 0.025;
+  const on = new THREE.MeshStandardMaterial({ map: panelDokusu(), metalness: 0.55, roughness: 0.28, color: 0xffffff });
+  const arka = new THREE.MeshStandardMaterial({ color: 0xd9d6cc, metalness: 0.1, roughness: 0.7 });
+  const kenar = new THREE.MeshStandardMaterial({ color: 0x8e939b, metalness: 0.6, roughness: 0.4 });
+  const mats = [kenar, kenar, kenar, kenar, on, arka];          // +z ön (hücreler), -z arka
+  const kol = b * 0.17, bosluk = b * 0.012, pb = (b - kol - bosluk * 2) / 3;
+  // kol (yoke): iki ince çubuk, gövdeden ilk panele V biçiminde
+  const kolMat = new THREE.MeshStandardMaterial({ color: 0x6a6e75, metalness: 0.7, roughness: 0.35 });
+  for (const sY of [-1, 1]) {
+    const L = Math.hypot(kol, en * 0.3), cub = new THREE.Mesh(new THREE.CylinderGeometry(en * 0.012, en * 0.012, L, 8), kolMat);
+    cub.position.set(kol / 2, sY * en * 0.15, 0); cub.rotation.z = Math.PI / 2 - sY * Math.atan2(en * 0.3, kol); K.add(cub);
+  }
+  for (let i = 0; i < 3; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pb, en, kalin), mats);
+    p.position.set(kol + i * (pb + bosluk) + pb / 2, 0, 0); K.add(p);
+    if (i) { const m = new THREE.Mesh(new THREE.BoxGeometry(bosluk * 1.2, en * 0.12, kalin * 0.8), kenar); m.position.set(kol + i * (pb + bosluk) - bosluk / 2, 0, 0); K.add(m); }
+  }
+  return K;
 }
 
 // Türksat 6A hareketleri: güneş panelleri ağır ağır Güneş'i izler, uydu hafifçe süzülür,
@@ -828,9 +874,6 @@ function uyduHareketi(kok) {
     if (!sol.length || !sag.length) continue;
     g.setIndex(kal);
     for (const parca of [sol, sag]) {
-      const pg = new THREE.BufferGeometry();
-      for (const ad in g.attributes) pg.setAttribute(ad, g.attributes[ad]);
-      pg.setIndex(parca);
       // kanadın uzun ekseni (temel bileşen) ve gövdeye bağlandığı uç
       const ks = [...new Set(parca)], m = new THREE.Vector3();
       for (const i of ks) m.add(v.fromBufferAttribute(pos, i)); m.divideScalar(ks.length);
@@ -840,8 +883,21 @@ function uyduHareketi(kok) {
       for (let n = 0; n < 30; n++) e = new THREE.Vector3(C[0] * e.x + C[1] * e.y + C[2] * e.z, C[3] * e.x + C[4] * e.y + C[5] * e.z, C[6] * e.x + C[7] * e.y + C[8] * e.z).normalize();
       let enYakin = Infinity, mafsal = m.clone();
       for (const i of ks) { v.fromBufferAttribute(pos, i); const d = Math.abs(v.x); if (d < enYakin) { enYakin = d; mafsal = m.clone().addScaledVector(e, v.clone().sub(m).dot(e)); } }
-      const km = new THREE.Mesh(pg, govde.material);
-      km.matrixAutoUpdate = false; govde.parent.add(km);
+      // modelin buruşuk kanadı yerine temiz güneş paneli: kanadın ikinci ekseni (genişlik) ve kalınlık yönü
+      const l1 = (() => { const t = C.slice(); const Ce = [t[0] * e.x + t[1] * e.y + t[2] * e.z, t[3] * e.x + t[4] * e.y + t[5] * e.z, t[6] * e.x + t[7] * e.y + t[8] * e.z]; return Ce[0] * e.x + Ce[1] * e.y + Ce[2] * e.z; })();
+      const D = C.map((c, k) => c - l1 * [e.x, e.y, e.z][Math.floor(k / 3)] * [e.x, e.y, e.z][k % 3]);
+      let e2 = new THREE.Vector3(0, 1, 0).cross(e).normalize();
+      for (let n = 0; n < 30; n++) e2 = new THREE.Vector3(D[0] * e2.x + D[1] * e2.y + D[2] * e2.z, D[3] * e2.x + D[4] * e2.y + D[5] * e2.z, D[6] * e2.x + D[7] * e2.y + D[8] * e2.z).normalize();
+      const nrm = new THREE.Vector3().crossVectors(e, e2).normalize();
+      const u = [], w = [];
+      for (const i of ks) { v.fromBufferAttribute(pos, i).sub(mafsal); u.push(v.dot(e)); w.push(v.clone().sub(m).add(mafsal).dot(e2)); }
+      u.sort((a, b) => a - b); w.sort((a, b) => a - b);
+      const yuzde = (a, p) => a[Math.floor(p * (a.length - 1))];
+      let u0 = yuzde(u, 0.01), u1 = yuzde(u, 0.99); if (Math.abs(u0) > Math.abs(u1)) { e.negate(); [u0, u1] = [-u1, -u0]; }
+      const boy = u1, en = yuzde(w, 0.97) - yuzde(w, 0.03);
+      const km = paneliKur(boy, en);
+      const yon = new THREE.Matrix4().makeBasis(e, e2, nrm).setPosition(mafsal);
+      km.userData.yon = yon; km.matrixAutoUpdate = false; govde.parent.add(km);
       kanatlar.push({ km, govde, e, mafsal });
     }
   }
@@ -867,7 +923,7 @@ function uyduHareketi(kok) {
     const aci = 0.45 * Math.sin(zaman * 0.12);
     for (const k of kanatlar) {
       T1.makeTranslation(k.mafsal.x, k.mafsal.y, k.mafsal.z); R.makeRotationAxis(k.e, aci); T2.makeTranslation(-k.mafsal.x, -k.mafsal.y, -k.mafsal.z);
-      k.km.matrix.copy(k.govde.matrix).multiply(T1).multiply(R).multiply(T2);
+      k.km.matrix.copy(k.govde.matrix).multiply(T1).multiply(R).multiply(T2).multiply(k.km.userData.yon);
     }
     // süzülme: hafif yükselip alçalma ve yalpalama
     ic.position.y = tabanY + 0.18 * Math.sin(zaman * 0.5);
