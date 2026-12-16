@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sanal Tur — 3D Sergi</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0c0b0a">
+<link rel="icon" href="simge-192.png">
 <link rel="stylesheet" href="../kutuphane/fontlar.css">
 <style>
   html, body { margin: 0; height: 100%; background: #0c0b0a; color: #efe7da; font-family: 'Manrope', system-ui, sans-serif; overflow: hidden; }
@@ -22,6 +25,8 @@
   button.ikincil { background: transparent; color: #efe7da; }
   button:disabled { opacity: .35; cursor: default; }
   #durum { margin-top: 22px; font-size: 14px; color: #b9ad99; min-height: 20px; }
+  #cevrimdisi { margin-top: 8px; font-size: 13px; color: #8f8574; min-height: 18px; }
+  #cevrimdisi.hazir { color: #9cc28a; }
   #yardim { position: fixed; left: 14px; bottom: 12px; font-size: 13px; color: #b9ad99; z-index: 3; line-height: 1.6;
             background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 6px; display: none; }
 </style>
@@ -40,11 +45,35 @@
     <button id="onizleDugme" class="ikincil" disabled>Bilgisayarda Önizle</button>
   </div>
   <div id="durum">Yükleniyor…</div>
+  <div id="cevrimdisi"></div>
 </div>
 <div id="yardim">
   Sürükle: etrafa bak · Tıkla: alanın içinde o noktaya git<br>
-  W/S: yürü · ←/→: döndür · M: başlangıca dön · Esc: menü
+  W/S: ileri-geri · A/D: yana · ←/→: döndür · Q/E: modeli döndür · M: başlangıca dön · Esc: menü
 </div>
 <script type="module" src="./vr.js"></script>
+<script src="./cevrimdisi.js"></script>
+<script>
+// Çevrimdışı kullanım: tur ve modeller gözlüğe kaydedilir; sonra internetsiz açılır.
+(async () => {
+  const yaz = (m, hazir) => { const d = document.getElementById('cevrimdisi'); d.textContent = m; d.classList.toggle('hazir', !!hazir); };
+  if (!('serviceWorker' in navigator) || !window.caches) { yaz('Bu tarayıcıda çevrimdışı kullanım yok.'); return; }
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') { yaz(''); return; }
+  new BroadcastChannel('sanaltur').onmessage = (e) => {
+    const { tamam, toplam } = e.data;
+    yaz(tamam < toplam ? `Çevrimdışı kullanım için kaydediliyor… ${tamam}/${toplam}` : `Çevrimdışı kullanıma hazır ✓ (${toplam} dosya)`, tamam >= toplam);
+  };
+  const kayit = await navigator.serviceWorker.register('./sw.js');
+  // eksik var mı? (yeni sahne/model eklendiyse hizmet çalışanından tamamlamasını iste)
+  const c = await caches.open(SURUM);
+  let liste = DOSYALAR; try { liste = [...DOSYALAR, ...(await modelListesi())]; } catch (e) {}
+  let var_ = 0; for (const y of liste) if (await c.match(new URL(y, location.href).href)) var_++;
+  if (var_ >= liste.length) yaz(`Çevrimdışı kullanıma hazır ✓ (${liste.length} dosya)`, true);
+  else {
+    yaz(`Çevrimdışı kullanım için kaydediliyor… ${var_}/${liste.length}`);
+    const sw = (await navigator.serviceWorker.ready).active; if (sw) sw.postMessage('tamamla');
+  }
+})();
+</script>
 </body>
 </html>

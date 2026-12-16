@@ -1,4 +1,4 @@
-# Sergi3D: GitHub'a yalnızca VR turu ve modeller gider.
+# Sergi3D: GitHub'a yalnızca VR turu, modeller ve turun kullandığı yazı tipleri/ışık haritası gider.
 # Sergi ekranı, ayarlar, diff dosyaları ve yedekler bilgisayarda kalır.
 /*
 !/.gitignore
@@ -8,3 +8,8 @@
 !/modeller/
 /modeller/*
 !/modeller/*.glb
+!/kutuphane/
+/kutuphane/*
+!/kutuphane/fontlar.css
+!/kutuphane/fontlar/
+!/kutuphane/gunes.hdr

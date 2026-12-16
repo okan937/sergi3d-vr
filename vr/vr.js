@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './kutuphane/three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from './kutuphane/three/addons/loaders/RGBELoader.js';
 import { SAHNELER, SERGI_ADI } from './sahneler.js';
-import { DETAYLAR } from './detaylar.js';
+import { DETAYLAR, gokKubbe, tabela } from './detaylar.js';
 import { computeBoundsTree, acceleratedRaycast } from './kutuphane/three-mesh-bvh/index.module.js';
 
 // büyük modelde ışın testlerini hızlandırır (zemin takibi her karede ışın atar)
@@ -26,6 +26,7 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const GOK = new THREE.Color(0xa9cbe3);
+const UZAY = new THREE.Color(0x000000);
 scene.background = GOK;
 scene.fog = new THREE.Fog(GOK, 400, 2200);
 
@@ -33,7 +34,8 @@ const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 4
 camera.position.set(0, 1.6, 0);
 scene.add(camera);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7b62, 1.1));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7b62, 1.1);
+scene.add(hemi);
 const gunes = new THREE.DirectionalLight(0xfff1dc, 1.6);
 gunes.position.set(-0.5, 1, 0.35);
 scene.add(gunes);
@@ -44,6 +46,10 @@ new RGBELoader().load('../kutuphane/gunes.hdr', (hdr) => {
   scene.environmentIntensity = 0.6;
   hdr.dispose(); pm.dispose();
 }, undefined, () => {});
+
+// ufka doğru açılan gökyüzü (kameranın etrafında durur)
+const gok = gokKubbe();
+scene.add(gok);
 
 // maket modunda ve sahnenin kendi zemini yokken görünen geniş zemin
 const yer = new THREE.Mesh(new THREE.CircleGeometry(2500, 64), new THREE.MeshLambertMaterial({ color: 0x8f8b7c }));
@@ -141,13 +147,18 @@ function gorunurlukAyarla() {
   if (!model) return;
   hedefListe = null;
   const gizle = new Set([...(mod === 'maket' ? sahne.maketteGizle || [] : []), ...(karma ? sahne.karmadaGizle || [] : [])]);
-  model.children.forEach((o) => (o.visible = !gizle.has(o.name)));
+  (model.userData.icerik || model).children.forEach((o) => (o.visible = !gizle.has(o.name)));
   // VR'da maket modunda düz zemin; gerçek boyutta modelin kendi zemini (yoksa yine düz zemin)
   const kendiZemini = (sahne.maketteGizle || []).some((n) => model.getObjectByName(n));
-  yer.visible = !karma && (mod === 'maket' || !kendiZemini);
-  scene.background = karma ? null : GOK;
-  scene.fog = karma ? null : scene.fog || new THREE.Fog(GOK, 400, 2200);
-  if (!karma) scene.fog.near = mod === 'maket' ? 60 : 400;
+  // ortam: 'uzay' (yer, gök ve sis yok; karanlık, güçlü güneş) · 'deniz' (düz yer yok, sahnenin denizi var)
+  const ortam = sahne.ortam || 'kara', uzay = ortam === 'uzay';
+  yer.visible = !karma && ortam === 'kara' && (mod === 'maket' || !kendiZemini);
+  scene.background = karma ? null : (uzay ? UZAY : GOK);
+  gok.visible = !karma && !uzay;
+  scene.fog = karma || uzay ? null : scene.fog || new THREE.Fog(GOK, 400, 2200);
+  if (scene.fog) scene.fog.near = mod === 'maket' ? 60 : 400;
+  hemi.intensity = uzay ? 0.3 : 1.1;
+  gunes.intensity = uzay ? 3.2 : 1.6;
 }
 
 // ---------- ışın testi ----------
@@ -328,7 +339,7 @@ function gercekBaslat() {
   mod = 'gercek'; durakNo = -1; gorunurlukAyarla();
   const y = zeminBul(b.x, b.z, b.ust ?? sahne.zeminY + 8);
   gercekYerles(new THREE.Vector3(b.x, y, b.z), aci(ileri()) - aci(yonVektor(b.bakis)));
-  bilgiGoster(sahne.ad, [sahne.bilgi || 'Yürüyerek gez.', 'B / Y: başlangıca dön'], 'Gerçek boyut');
+  bilgiGoster(sahne.ad, [sahne.bilgi || 'Yürüyerek gez.', ...(sahne.dondur ? ['Sol çubuk: modeli döndür'] : []), 'B / Y: başlangıca dön'], 'Gerçek boyut');
 }
 function baslat() { if (sahne.tur === 'maket') maketKur(); else gercekBaslat(); }
 
@@ -443,6 +454,8 @@ function kumandaOku(dt) {
     const ax = gp.axes[2] || 0;
     if (mod === 'maket') {
       if (Math.abs(ax) > 0.25) etrafindaDondur(dunya.localToWorld(new THREE.Vector3(sahne.maketMerkez.x, sahne.zeminY, sahne.maketMerkez.z)), -ax * 50 * DERECE * dt);
+    } else if (sahne.dondur && k.el === 'left') {
+      if (Math.abs(ax) > 0.2) modelDondur(-ax * 60 * DERECE * dt);     // sol çubuk: model kendi ekseninde döner
     } else if (k.el === 'right' || !kumandalar.some((x) => x !== k && x.el === 'right')) {
       if (Math.abs(ax) > 0.7 && !donmeKilidi) { donmeKilidi = true; etrafindaDondur(ayak(), -Math.sign(ax) * 30 * DERECE); }
       if (Math.abs(ax) < 0.3) donmeKilidi = false;
@@ -475,11 +488,20 @@ addEventListener('keydown', (e) => {
   if (mod === 'gercek' && e.code === 'ArrowRight') etrafindaDondur(ayak(), -30 * DERECE);
 });
 addEventListener('keyup', (e) => (tuslar[e.code] = false));
+// sahne.dondur: model (kaidesi değil) kendi dikey ekseninde döner
+function modelDondur(a) {
+  const ic = model && model.userData.icerik; if (!ic) return;
+  ic.rotation.y += a; ic.updateMatrixWorld(true);
+}
 function onizlemeHareket(dt) {
+  if (sahne.dondur && (tuslar.KeyQ || tuslar.KeyE)) modelDondur((tuslar.KeyQ ? 1 : -1) * 60 * DERECE * dt);
   camera.rotation.set(pitchK, yawK, 0, 'YXZ');
   const hiz = 1.4 * dt, f = ileri();
   if (tuslar.KeyW) yuru(f.clone().multiplyScalar(hiz));
   if (tuslar.KeyS) yuru(f.clone().multiplyScalar(-hiz));
+  const sag = new THREE.Vector3(-f.z, 0, f.x);                 // A/D: yana adım
+  if (tuslar.KeyD) yuru(sag.clone().multiplyScalar(hiz));
+  if (tuslar.KeyA) yuru(sag.clone().multiplyScalar(-hiz));
   alandaTut();
   if (mod === 'maket' && (tuslar.ArrowLeft || tuslar.ArrowRight))
     etrafindaDondur(dunya.localToWorld(new THREE.Vector3(sahne.maketMerkez.x, sahne.zeminY, sahne.maketMerkez.z)), (tuslar.ArrowLeft ? 1 : -1) * 50 * DERECE * dt);
@@ -492,7 +514,7 @@ function menuCiz() {
   $('sahneler').innerHTML = '';
   SAHNELER.forEach((s, i) => {
     const d = document.createElement('div'); d.className = 'kart' + (i === seciliNo ? ' secili' : '');
-    d.innerHTML = `<b>${s.ad}</b><span>${s.tur === 'maket' ? 'Maket + gerçek boyut' : 'Gerçek boyut' + (s.alanYazi ? ' · ' + s.alanYazi : '')}</span>`;
+    d.innerHTML = `<b>${s.ad}</b><span>${s.tur === 'maket' ? 'Maket + gerçek boyut' : (s.alanYazi || 'Gerçek boyut')}</span>`;
     d.onclick = () => { seciliNo = i; menuCiz(); sahneYukle(i); };
     $('sahneler').appendChild(d);
   });
@@ -501,33 +523,67 @@ const loader = new GLTFLoader();
 let yuklenen = -1;
 const modeller = {};   // aynı model dosyasını kullanan sahneler (Anıtkabir'in 3 alanı) bir kez yüklenir
 const yukleniyor = new Set();
+const anahtar = (s) => s.model || 'kod:' + s.id;   // önbellek anahtarı
 function sahneYukle(i) {
   if (yuklenen === i) return;
   yuklenen = i; sahne = SAHNELER[i];
   ['vrDugme', 'karmaDugme', 'onizleDugme'].forEach((id) => ($(id).disabled = true));
   if (model) { dunya.remove(model); model = null; }
   const hazir = () => {
-    model = modeller[sahne.model]; dunya.add(model); hedefListe = null;
+    model = modeller[anahtar(sahne)]; dunya.add(model); hedefListe = null;
+    // sahnenin bilgi tabelası (aynı modeli kullanan sahnelerde her birinin kendi tabelası)
+    const eski = model.getObjectByName('sahne_tabelasi'); if (eski) model.remove(eski);
+    if (sahne.tabela) {
+      const t = tabela(sahne.tabela);
+      if (sahne.tabela.y == null) { dunya.updateMatrixWorld(true); t.position.y = zeminBul(sahne.tabela.x, sahne.tabela.z, sahne.tabela.zeminUst ?? sahne.zeminY + 8); }
+      t.name = 'sahne_tabelasi'; model.add(t);
+    }
     $('durum').textContent = sahne.ad + ' hazır.';
     xrKontrol();
     $('onizleDugme').disabled = false;
   };
-  if (modeller[sahne.model]) { hazir(); return; }
+  if (modeller[anahtar(sahne)]) { hazir(); return; }
   $('durum').textContent = sahne.ad + ' yükleniyor…';
-  const yol = sahne.model, ayar = sahne;
+  const yol = anahtar(sahne), ayar = sahne;
   if (yukleniyor.has(yol)) return;          // aynı dosya zaten iniyor; bitince hazir() çağrılır
   yukleniyor.add(yol);
-  loader.load(yol, (g) => {
+  // model dosyası olmayan sahne (ör. kodla kurulan TCG Anadolu): boş bir modelle aynı yoldan geçer
+  const yukle = ayar.model ? (f, ...r) => loader.load(ayar.model, f, ...r) : (f) => setTimeout(() => f({ scene: new THREE.Group() }), 0);
+  // sahneye eklenen öbür modeller (ör. gardaki trenler): hepsi inince sahne kurulur
+  const ekYukle = (g, f) => {
+    const ek = ayar.ekModeller || [];
+    if (!ek.length) return f(g, []);
+    Promise.all(ek.map((e) => new Promise((ok) => loader.load(e.model, (x) => ok(x.scene), undefined, () => ok(null))))).then((l) => f(g, l));
+  };
+  yukle((g0) => ekYukle(g0, (g, ekler) => {
     yukleniyor.delete(yol);
-    const m = g.scene;                        // düzeltmeler (sahneler.js) bir kez uygulanır
+    // model bir kök grubun içine konur: modelOlcek ile gerçek metreye büyütülür, modelKonum ile taşınır.
+    // Detaylar (kaide vb.) köke metre olarak eklenir; döndürülen yalnızca model (userData.icerik).
+    const m = new THREE.Group(), ic = g.scene, o = ayar.modelOlcek || 1;
+    if (typeof o === 'number') ic.scale.setScalar(o); else ic.scale.set(o.x, o.y, o.z);   // eksen başına (gemi gibi)
+    if (ayar.modelKonum) ic.position.set(ayar.modelKonum.x || 0, ayar.modelKonum.y || 0, ayar.modelKonum.z || 0);
+    if (ayar.modelYon) ic.rotation.y = ayar.modelYon * DERECE;
+    m.add(ic); m.userData.icerik = ic; m.updateMatrixWorld(true);   // düzeltmeler (sahneler.js) bir kez uygulanır
+    (ayar.ekModeller || []).forEach((e, i) => {      // kök metresinde yerleşir; y verilmezse ana modelin üstüne oturur
+      if (!ekler[i]) return;
+      const w = new THREE.Group(); w.name = e.ad || 'ek' + i; w.add(ekler[i]);
+      w.scale.setScalar(e.olcek || 1); w.rotation.y = (e.yon || 0) * DERECE;
+      let y = e.y;
+      if (y == null) {
+        const r = new THREE.Raycaster(new THREE.Vector3(e.x, 500, e.z), new THREE.Vector3(0, -1, 0));
+        const h = r.intersectObject(ic, true)[0]; y = (h ? h.point.y : 0) + (e.yukari || 0);
+      }
+      w.position.set(e.x || 0, y, e.z || 0); m.add(w);
+    });
+    m.updateMatrixWorld(true);
     const secili = sahne; sahne = ayar;      // düzeltme ayarları yüklemeyi başlatan sahneden
     model = m; parcaKaldir(); duvarEkle(); basamakEkle(); model = null;
-    for (const ad of ayar.detaylar || []) if (DETAYLAR[ad]) m.add(DETAYLAR[ad]());   // detaylar.js
+    for (const ad of ayar.detaylar || []) if (DETAYLAR[ad]) m.add(DETAYLAR[ad](m));   // detaylar.js
     sahne = secili;
     m.traverse((o) => { if (o.isMesh) o.geometry.computeBoundsTree(); });
     modeller[yol] = m;
-    if (sahne.model === yol) hazir();         // bu arada aynı modeli kullanan başka alan seçildiyse o açılır
-  }, (e) => { if (e.total) $('durum').textContent = `${sahne.ad} yükleniyor… %${Math.round(e.loaded / e.total * 100)}`; },
+    if (anahtar(sahne) === yol) hazir();      // bu arada aynı modeli kullanan başka alan seçildiyse o açılır
+  }), (e) => { if (e.total) $('durum').textContent = `${sahne.ad} yükleniyor… %${Math.round(e.loaded / e.total * 100)}`; },
   () => { $('durum').textContent = 'Model yüklenemedi: ' + sahne.model; });
 }
 async function xrKontrol() {
@@ -579,6 +635,8 @@ renderer.setAnimationLoop(() => {
     if (baslikSure < 1) baslikPanel.material.opacity = Math.max(0, baslikSure);
     if (baslikSure <= 0) baslikPanel.visible = false;
   }
+  gok.position.copy(bakisKamerasi().getWorldPosition(_v));
+  if (model && model.userData.guncelle) for (const f of model.userData.guncelle) f(dt, bakisKamerasi());   // deniz, Dünya…
   renderer.render(scene, camera);
 });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
