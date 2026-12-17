@@ -1659,9 +1659,84 @@ function dalgadaSalla(kok, ad, { yalpa = 0.035, vurma = 0.015, kalkma = 0.25, hi
     if (ilerle) { g.position.x = p0.x + Math.sin(t * 0.02) * ilerle; }
   });
 }
+// Kız Kulesi çatıları: modelde kiremit (kırmızı) parça ile bina gövdesi iç içe; sivri, yırtık kenarlar görünüyor.
+// Gövdenin eğimli çatı yüzeyleri de aynı kiremit rengine boyanır.
+function kuleCatisi(ic) {
+  let govde = null, kiremit = null;
+  ic.traverse((o) => { if (o.isMesh && o.name === 'p2') govde = o; if (o.isMesh && o.name === 'p0') kiremit = o; });
+  const KIR = new THREE.Color(0.46, 0.09, 0.13);
+  if (!govde) return;
+  const m = govde.material.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;\nuniform vec3 kirRenk;').replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 n = normalize(cross(dFdx(vOP), dFdy(vOP)));
+      float ny = abs(n.y);
+      // çatı: eğimli yüzey, saçak ile mahya arası yükseklik (kule gövdesi bu aralığın üstünde)
+      if (ny > 0.3 && ny < 0.97 && vOP.y > 0.1 && vOP.y < 0.236) {
+        float sira = smoothstep(0.35, 0.5, fract(dot(vOP.xz, vec2(0.0, 1.0)) * 140.0));
+        diffuseColor.rgb = kirRenk * (0.88 + 0.18 * sira);
+      }`);
+    sh.uniforms.kirRenk = { value: KIR };
+  };
+  m.customProgramCacheKey = () => 'kule_catisi_1';
+  govde.material = m;
+}
+// Bayraktar TB2 (kodla): boy ≈6,5 m, kanat açıklığı ≈12 m; açık gri gövde, arkada itici pervane,
+// ince kuyruk kirişi ve ters V kuyruk; kuyrukta bayrak. Burun +z yönünde, tekerlekler y=0'da.
+export function tb2Ucagi() {
+  const W = new THREE.Group();
+  const gri = new THREE.MeshStandardMaterial({ color: 0xa9aeb3, roughness: 0.55, metalness: 0.15 });
+  const koyu = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.6 });
+  // gövde: öne doğru sivrilen yuvarlak pod
+  const prof = [[0, -1.9], [0.26, -1.75], [0.36, -1.2], [0.4, -0.2], [0.38, 0.8], [0.3, 1.5], [0.16, 1.95], [0, 2.05]].map(([r, y]) => new THREE.Vector2(r, y));
+  const govde = new THREE.Mesh(new THREE.LatheGeometry(prof, 18), gri); govde.rotation.x = Math.PI / 2; govde.position.set(0, 1.0, 1.3); W.add(govde);
+  // kanat: düz, ince uzun, uçlara doğru daralan
+  const kanatSekli = new THREE.Shape(); kanatSekli.moveTo(0, 0.5); kanatSekli.lineTo(6, 0.32); kanatSekli.lineTo(6, -0.22); kanatSekli.lineTo(0, -0.42); kanatSekli.lineTo(-6, -0.22); kanatSekli.lineTo(-6, 0.32); kanatSekli.closePath();
+  const kanat = new THREE.Mesh(new THREE.ExtrudeGeometry(kanatSekli, { depth: 0.09, bevelEnabled: false }), gri);
+  kanat.rotation.x = -Math.PI / 2; kanat.position.set(0, 1.32, 1.1); W.add(kanat);
+  // kuyruk kirişi ve ters V kuyruk
+  const kiris = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.6, 10).rotateX(Math.PI / 2), gri); kiris.position.set(0, 1.05, -1.95); W.add(kiris);
+  // ters V kuyruk; her yüzgecin üstünde ve altında bayrak
+  const bayrakMat = new THREE.MeshBasicMaterial({ map: turkBayragi(), polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const s of [-1, 1]) {
+    const k = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.05, 0.6), gri);
+    k.position.set(s * 0.52, 0.82, -3.55); k.rotation.z = s * -0.62; W.add(k);
+    for (const yuz of [1, -1]) {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), bayrakMat);
+      b.position.set(s * 0.12, yuz * 0.03, -0.02); b.rotation.x = -yuz * Math.PI / 2; k.add(b);
+    }
+  }
+  // itici pervane (gövde arkasında)
+  const pervane = new THREE.Group(); pervane.position.set(0, 1.0, -0.62);
+  pervane.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.11, 0.03), koyu));
+  pervane.add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), koyu)); W.add(pervane); W.userData.pervane = pervane;
+  // altında kamera topu ve iniş takımları
+  const kamera = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshStandardMaterial({ color: 0x55595e, roughness: 0.4 })); kamera.position.set(0, 0.62, 1.7); W.add(kamera);
+  const teker = new THREE.CylinderGeometry(0.16, 0.16, 0.1, 12).rotateZ(Math.PI / 2), ayak = new THREE.CylinderGeometry(0.03, 0.03, 0.75, 6);
+  for (const [x, z] of [[0, 2.6], [-0.75, 0.6], [0.75, 0.6]]) {
+    const t = new THREE.Mesh(teker, koyu); t.position.set(x, 0.16, z); W.add(t);
+    const a = new THREE.Mesh(ayak, gri); a.position.set(x * 0.7, 0.5, z); a.rotation.z = x * 0.35; W.add(a);
+  }
+  return W;
+}
 export function kizkulesi_cevre(kok) {
   const G = new THREE.Group(); G.name = 'detay_kizkulesi';
   G.add(denizYuzeyi(kok));
+  if (kok.userData.icerik) kuleCatisi(kok.userData.icerik);
+  // adacığın taş rıhtımı (bahçe): modelin dar taraçasını her yönde genişletir; üstünde yürünür
+  const rihtimTas = new THREE.MeshStandardMaterial({ map: tekrarli(parke(), 30, 26, 2.4), color: 0xd8cdb4, roughness: 0.9 });
+  const rh = kutu(rihtimTas, -15, 15, -3, 0.45, -12, 13); rh.name = 'rihtim'; G.add(rh);
+  // korkuluk: rıhtımın kenarında demir parmaklık
+  const demir = new THREE.MeshStandardMaterial({ color: 0x2c2f33, metalness: 0.6, roughness: 0.45 }), kG2 = [];
+  const kenar = (x1, z1, x2, z2) => { const L = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(L / 1.2);
+    for (let i = 0; i <= n; i++) kG2.push(new THREE.CylinderGeometry(0.035, 0.035, 1.0, 6).translate(x1 + (x2 - x1) * i / n, 0.95, z1 + (z2 - z1) * i / n));
+    for (const h of [1.0, 1.42]) kG2.push(new THREE.BoxGeometry(Math.abs(x2 - x1) || 0.05, 0.05, Math.abs(z2 - z1) || 0.05).translate((x1 + x2) / 2, h, (z1 + z2) / 2)); };
+  kenar(-14.8, 12.8, 14.8, 12.8); kenar(-14.8, -11.8, 14.8, -11.8); kenar(-14.8, -11.8, -14.8, 12.8); kenar(14.8, -11.8, 14.8, 12.8);
+  const kor = new THREE.Mesh(mergeGeometries(kG2), demir); G.add(kor);
+  // bahçe: birkaç saksı ağaç ve bank
+  const bank = new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.8 });
+  for (const x of [-10, 6, 11]) { G.add(kutu(bank, x - 1, x + 1, 0.45, 0.9, 11.4, 11.9)); }
   // adacığın kayalık eteği (model tabanının altında, sudan çıkan taşlar)
   const r = rastgele(211), kG = [];
   for (let i = 0; i < 70; i++) { const a = r() * Math.PI * 2, R = 10 + r() * 4;
@@ -1674,13 +1749,14 @@ export function kizkulesi_cevre(kok) {
   const kiyi = new THREE.Mesh(new THREE.BoxGeometry(60, 4, 2400), new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1 }));
   kiyi.position.set(230, 1, 0); kiyi.userData.carpmaz = true; G.add(kiyi);
   dalgadaSalla(kok, 'kadirga', { yalpa: 0.04, vurma: 0.012, kalkma: 0.3, hiz: 1.0 });
-  // TCG Anadolu'nun güvertesinde TB3'ler: ikisi park hâlinde, biri ara ara kalkıp tur atar ve iner.
+  // TCG Anadolu'nun güvertesinde Bayraktar TB2'ler (kodla çizilir): ikisi park hâlinde, biri ara ara kalkıp tur atar ve iner.
   // Gemi yerel ekseni: baş +z, uçuş güvertesi y≈30 m, pist x≈+9 m (ada solda); ölçüler metre.
-  const kalip = kok.getObjectByName('tb3'), gemi = kok.getObjectByName('anadolu');
-  if (kalip && gemi) {
-    kalip.visible = false;
+  const gemi = kok.getObjectByName('anadolu');
+  if (gemi) {
     const S = gemi.scale.x, G2 = new THREE.Group(); G2.scale.setScalar(1 / S); G2.userData.carpmaz = true; gemi.add(G2);
-    const ucak = () => { const u = kalip.children[0].clone(); u.scale.setScalar(0.0934); const w = new THREE.Group(); w.add(u); w.traverse((o) => (o.userData.carpmaz = true)); G2.add(w); return w; };
+    const pervaneler = [];
+    const ucak = () => { const w = tb2Ucagi(); w.traverse((o) => (o.userData.carpmaz = true)); G2.add(w); pervaneler.push(w.userData.pervane); return w; };
+    (kok.userData.guncelle ??= []).push((dt) => { for (const p of pervaneler) p.rotation.z += dt * 40; });
     const GUV = 30.1, PX = 9.4;
     for (const [x, z, a] of [[-1, -55, 0.6], [-1, -30, 0.6]]) { const p = ucak(); p.position.set(x, GUV, z); p.rotation.y = a; }
     const u = ucak();

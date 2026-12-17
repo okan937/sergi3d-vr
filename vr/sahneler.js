@@ -301,16 +301,15 @@ export const SAHNELER = [
     zeminY: 0,
     adim: 1.0,
     ekModeller: [
-      { ad: 'kadirga', model: '../modeller/kadirga.glb', olcek: 43, x: -24, z: 50, y: -1.6 },            // ≈42 m, dalgada sallanır
+      { ad: 'kadirga', model: '../modeller/kadirga.glb', olcek: 43, x: -48, z: 46, y: -1.6 },            // ≈42 m, dalgada sallanır
       { ad: 'anadolu', model: '../modeller/tcganadolu.glb', olcek: 235, x: 90, z: 290, y: -7, yon: 90 },    // ≈231 m, açıkta (uzaktan bakılır, yanına gidilmez)
-      { ad: 'kadirga2', model: '../modeller/kadirga.glb', olcek: 43, x: 140, z: 245, y: -1.6, yon: 180 },     // boy karşılaştırması: TCG Anadolu'nun yanında
-      { ad: 'tb3', model: '../modeller/tb3.glb', olcek: 0.0934, x: 0, z: 0, y: -400 }                          // gizli kalıp: güvertedeki TB3'ler bundan kopyalanır
+      { ad: 'kadirga2', model: '../modeller/kadirga.glb', olcek: 43, x: 250, z: 285, y: -1.6, yon: 180 }      // boy karşılaştırması: TCG Anadolu'nun başının hemen ötesinde (önünü kapatmaz)
     ],
     detaylar: ['kizkulesi_cevre'], // deniz, kayalar, iki yakanın silüeti, martılar, gemilerin sallanması
-    bilgi: 'Kız Kulesi\'nin adacığında. Önde kadırga; açıkta TCG Anadolu, güvertesinden TB3\'ler kalkıp iniyor.',
-    baslangic: { x: 2, z: 6, bakis: 0 },
-    alan: { x1: -9, x2: 9, z1: 4.3, z2: 7.6 },        // ön taraça (çatılara çıkılmaz)
-    tabela: { x: 6.6, z: 7.2, yon: 200, ust: 'Denizlerde Türk gücü', baslik: 'Kız Kulesi',
+    bilgi: 'Kız Kulesi\'nin adacığında. Önde kadırga; açıkta TCG Anadolu, güvertesinden Bayraktar TB2\'ler kalkıp iniyor.',
+    baslangic: { x: -2, z: 10.2, bakis: 0 },        // ön bahçede, yüz denize; arkada kule
+    alan: { x1: -14.3, x2: 14.3, z1: 7.6, z2: 12.4 },  // ön bahçe (rıhtım); binaların çatısına çıkılmaz
+    tabela: { x: 4, z: 12, yon: 200, ust: 'Denizlerde Türk gücü', baslik: 'Kız Kulesi',
       satirlar: ['Üsküdar kıyısına ≈200 m', 'İlk yapı: MÖ 410 (Alkibiades)', 'Kadırga: kürekli Osmanlı savaş gemisi', 'TCG Anadolu: 2023, Sedef Tersanesi'] }
   },
   {
