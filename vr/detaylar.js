@@ -1618,7 +1618,7 @@ export function togg_salon(kok) {
 
 // ======================= Kız Kulesi, kadırga, TCG Anadolu · Şahi topu ve İstanbul surları (Aralık 2026) =======================
 // Uzak şehir silüeti: evler, kubbeler, minareler (tek parça, çarpışmaz)
-function sehirSiluet(tohum, x1, x2, z, derin = 120) {
+function sehirSiluet(tohum, x1, x2, z, derin = 120, minareli = true) {   // minareli=false: 1453 öncesi Bizans şehri (kubbeli kiliseler, minare yok)
   const r = rastgele(tohum), ev = [], kubbe = [], minare = [];
   for (let x = x1; x < x2; x += 7 + r() * 10) {
     const h = 8 + r() * 14, zz = z + r() * derin;
@@ -1628,7 +1628,7 @@ function sehirSiluet(tohum, x1, x2, z, derin = 120) {
     const cx = x1 + (i + 0.5) * (x2 - x1) / 9 + (r() - 0.5) * 60, cz = z + 30 + r() * derin, R = 14 + r() * 12, yuk = 18 + r() * 10;
     kubbe.push(new THREE.CylinderGeometry(R * 1.05, R * 1.1, yuk, 16).translate(cx, yuk / 2, cz),
       new THREE.SphereGeometry(R, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(cx, yuk, cz));
-    const n = 2 + (r() * 3 | 0);
+    const n = minareli ? 2 + (r() * 3 | 0) : 0;
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2 + 0.7, mx = cx + Math.cos(a) * R * 1.6, mz = cz + Math.sin(a) * R * 1.6, mh = yuk + R + 18 + r() * 10;
       minare.push(new THREE.CylinderGeometry(1.4, 1.7, mh, 10).translate(mx, mh / 2, mz), new THREE.ConeGeometry(1.8, 9, 10).translate(mx, mh + 4.5, mz));
@@ -1637,7 +1637,7 @@ function sehirSiluet(tohum, x1, x2, z, derin = 120) {
   const G = new THREE.Group(); G.userData.carpmaz = true;
   G.add(new THREE.Mesh(mergeGeometries(ev), new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 1 })));
   G.add(new THREE.Mesh(mergeGeometries(kubbe), new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.8 })));
-  G.add(new THREE.Mesh(mergeGeometries(minare), new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.9 })));
+  if (minare.length) G.add(new THREE.Mesh(mergeGeometries(minare), new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.9 })));
   return G;
 }
 function denizYuzeyi(kok, renk = 0xb8c8cc) {
@@ -1791,7 +1791,7 @@ export function sahi_sur(kok) {
   }
   for (let z = z1 + 35; z < -z1; z += 70) hedefler.push(new THREE.Vector3(SUR.disSur, 6, z + 12), new THREE.Vector3(SUR.disSur, 5, z - 14));
   // surların ardında şehir: kubbeler ve evler (uzakta)
-  const sh = sehirSiluet(257, -700, 700, 0, 500); sh.rotation.y = Math.PI / 2; sh.position.set(SUR.icSur + 45, 0, 0); G.add(sh);
+  const sh = sehirSiluet(257, -700, 700, 0, 500, false); sh.rotation.y = Math.PI / 2; sh.position.set(SUR.icSur + 45, 0, 0); G.add(sh);   // 1453: minare yok
   // Osmanlı ordugâhı: çadırlar ve sancaklar (topun arkasında ve yanlarında)
   const cadirG = [], cadirG2 = [];
   for (let i = 0; i < 90; i++) {
