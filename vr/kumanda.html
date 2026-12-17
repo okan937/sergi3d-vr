@@ -79,6 +79,7 @@
   <section id="solPanel">
     <div id="ekran"><div id="ekranBos">Gözlüğün görüntüsü burada görünecek.<br>Sağda gözlükteki 4 haneli kodu yaz.</div></div>
     <div id="ekranDugmeler">
+      <button id="ayriPencere">📺 Görüntüyü TV penceresine al</button>
       <button id="sunumDugme">🖥 Sunum modu (tam ekran) <kbd>F</kbd></button>
       <button id="ekranYenile">⟳ Görüntüyü yenile</button>
     </div>
@@ -103,7 +104,9 @@
       Gözlükte turu bir kez <b>Gözlükle Başlat</b> ile açın; sonra sahneleri buradan değiştirin.<br>
       Görüntü bir video değildir: gözlük baktığı yeri yollar, bu bilgisayar aynı sahneyi o açıdan kendisi çizer.
       Kumanda ışını ve gözlükteki menü görünmez. İnternet gerekir; aynı Wi-Fi şart değil.<br>
-      Televizyona vermek için: bilgisayarı HDMI ile bağlayın, <b>Sunum modu</b>na geçin.
+      <b>Televizyon (çift ekran):</b> bilgisayarı HDMI ile bağlayın, Windows'ta <b>Win+P → Genişlet</b> seçin. <b>Görüntüyü TV penceresine al</b>'a basın,
+      açılan pencereyi TV'ye sürükleyip içine çift tıklayın (tam ekran). Kumanda bu ekranda kalır; ziyaretçiler yalnızca görüntüyü görür.<br>
+      Tek ekran kullanacaksanız <b>Sunum modu</b> yeterli.
     </div>
   </aside>
 </div>
@@ -155,8 +158,20 @@ function ciz() {
 }
 
 // gözlüğün görüntüsü: kod girilince kendiliğinden açılır
+// Çift ekran: görüntü ayrı bir pencerede açılır (TV'ye sürüklenip tam ekran yapılır); bu sayfada kumanda kalır.
+let tvPencere = null;
+function ayriPencereAc() {
+  if (!aktifKod) return;
+  const ek = location.search.includes('sunucu=') ? '&' + location.search.slice(1) : '';
+  tvPencere = window.open(`index.html?izle=${aktifKod}${ek}`, 'sanaltur_tv', 'popup=yes,width=1280,height=720');
+  if (!tvPencere) { alert('Tarayıcı yeni pencereyi engelledi. Adres çubuğundaki uyarıdan bu siteye açılır pencere izni verin.'); return; }
+  $('ekran').innerHTML = '<div id="ekranBos">Görüntü ayrı pencerede (TV).<br>Pencereyi TV ekranına sürükleyin, içine çift tıklayın: tam ekran olur.<br><br>Bu pencere kapanınca görüntü buraya geri gelir.</div>';
+  const izle = setInterval(() => { if (tvPencere.closed) { clearInterval(izle); tvPencere = null; ekranKur(); } }, 1000);
+}
+$('ayriPencere').onclick = ayriPencereAc;
 function ekranKur() {
   if (!aktifKod) return;
+  if (tvPencere && !tvPencere.closed) return;          // görüntü TV penceresindeyse burada ikinci kez çizilmez
   const ek = location.search.includes('sunucu=') ? '&' + location.search.slice(1) : '';
   $('ekran').innerHTML = `<iframe src="index.html?izle=${aktifKod}${ek}" allow="fullscreen" title="Gözlüğün görüntüsü"></iframe>`;
 }

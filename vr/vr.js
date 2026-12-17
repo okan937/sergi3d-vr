@@ -583,6 +583,11 @@ if (IZLE) {
   d.style.cssText = 'position:fixed;inset:auto 0 12px 0;text-align:center;color:#efe7da;font:15px sans-serif;z-index:9;text-shadow:0 1px 3px #000';
   document.body.appendChild(d);
   camera.fov = 75; camera.updateProjectionMatrix();
+  // TV penceresi: çift tık ya da F tuşu tam ekran yapar
+  const tamEkran = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else document.documentElement.requestFullscreen().catch(() => {}); };
+  addEventListener('dblclick', tamEkran);
+  addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') tamEkran(); });
+  document.title = 'Sanal Tur — Görüntü';
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   import('./kumanda.js').then(({ baglan }) => {
     kumanda = baglan(IZLE, 'izleyici', { onMesaj: izleyiciMesaj, onDurum: (b) => { if (b) { kumanda.komut({ tip: 'izle' }); } } });
