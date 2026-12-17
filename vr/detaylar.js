@@ -1674,6 +1674,48 @@ export function kizkulesi_cevre(kok) {
   const kiyi = new THREE.Mesh(new THREE.BoxGeometry(60, 4, 2400), new THREE.MeshStandardMaterial({ color: 0x8f8a7c, roughness: 1 }));
   kiyi.position.set(230, 1, 0); kiyi.userData.carpmaz = true; G.add(kiyi);
   dalgadaSalla(kok, 'kadirga', { yalpa: 0.04, vurma: 0.012, kalkma: 0.3, hiz: 1.0 });
+  // TCG Anadolu'nun güvertesinde TB3'ler: ikisi park hâlinde, biri ara ara kalkıp tur atar ve iner.
+  // Gemi yerel ekseni: baş +z, uçuş güvertesi y≈30 m, pist x≈+9 m (ada solda); ölçüler metre.
+  const kalip = kok.getObjectByName('tb3'), gemi = kok.getObjectByName('anadolu');
+  if (kalip && gemi) {
+    kalip.visible = false;
+    const S = gemi.scale.x, G2 = new THREE.Group(); G2.scale.setScalar(1 / S); G2.userData.carpmaz = true; gemi.add(G2);
+    const ucak = () => { const u = kalip.children[0].clone(); u.scale.setScalar(0.0934); const w = new THREE.Group(); w.add(u); w.traverse((o) => (o.userData.carpmaz = true)); G2.add(w); return w; };
+    const GUV = 30.1, PX = 9.4;
+    for (const [x, z, a] of [[-1, -55, 0.6], [-1, -30, 0.6]]) { const p = ucak(); p.position.set(x, GUV, z); p.rotation.y = a; }
+    const u = ucak();
+    const egri = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(PX, 35, 108), new THREE.Vector3(PX, 70, 420), new THREE.Vector3(180, 110, 700), new THREE.Vector3(430, 120, 360),   // tur Kız Kulesi tarafından döner
+      new THREE.Vector3(470, 115, -150), new THREE.Vector3(260, 95, -680), new THREE.Vector3(PX + 20, 70, -820), new THREE.Vector3(PX, 60, -700)]);
+    const DONGU = 92, hedef = new THREE.Vector3(), yon = new THREE.Vector3();
+    const _m = new THREE.Matrix4(), _Y = new THREE.Vector3(0, 1, 0);
+    const yerles = (p, ileri) => {                                 // gemi ekseninde konum + burun yönü (lookAt dünya ekseni ister, burada yerel)
+      u.position.copy(p); hedef.copy(p).add(ileri);
+      _m.lookAt(hedef, p, _Y); u.quaternion.setFromRotationMatrix(_m);
+    };
+    let tt = 20;                                                   // ilk kalkış sahne açıldıktan birkaç saniye sonra
+    (kok.userData.guncelle ??= []).push((dt) => {
+      tt = (tt + dt) % DONGU; const t = tt;
+      if (t < 4) { yerles(new THREE.Vector3(PX, GUV, -85), new THREE.Vector3(0, 0, 1)); }
+      else if (t < 11) {                                           // kalkış koşusu: kayak rampasından havalanır
+        const k = t - 4, z = -85 + 0.5 * 7.9 * k * k, y = z > 82 ? GUV + (z - 82) / 26 * 4.7 : GUV;
+        yerles(new THREE.Vector3(PX, y, z), new THREE.Vector3(0, z > 82 ? 0.18 : 0, 1));
+      } else if (t < 46) {                                         // tur: geminin çevresinde geniş bir daire
+        const k = (t - 11) / 35; egri.getPointAt(k, hedef); egri.getTangentAt(k, yon);
+        yerles(hedef.clone(), yon); u.rotateZ(-Math.sign(yon.x || 1) * 0.25 * Math.sin(k * Math.PI));
+      } else if (t < 58) {                                         // yaklaşma: kıçtan süzülerek güverteye
+        const k = (t - 46) / 12, z = -700 + 620 * k, y = 60 + (GUV - 60) * k;
+        yerles(new THREE.Vector3(PX, y, z), new THREE.Vector3(0, -0.05, 1));
+      } else if (t < 64) {                                         // pistte yavaşlar
+        const k = (t - 58) / 6, z = -80 + 100 * (1 - (1 - k) * (1 - k));
+        yerles(new THREE.Vector3(PX, GUV, z), new THREE.Vector3(0, 0, 1));
+      } else if (t < 70) { yerles(new THREE.Vector3(PX, GUV, 20), new THREE.Vector3(0, 0, 1)); }
+      else if (t < 88) {                                           // geri taksi: döner, kalkış noktasına gider
+        const k = (t - 70) / 18, d = Math.min(1, k * 6), z = 20 - 105 * Math.max(0, (k - 0.15) / 0.85);
+        yerles(new THREE.Vector3(PX, GUV, z), new THREE.Vector3(Math.sin(d * Math.PI), 0, Math.cos(d * Math.PI)));
+      } else { const d = (t - 88) / 4; yerles(new THREE.Vector3(PX, GUV, -85), new THREE.Vector3(Math.sin(Math.PI * (1 - d)), 0, Math.cos(Math.PI * (1 - d)))); }
+    });
+  }
   dalgadaSalla(kok, 'kadirga2', { yalpa: 0.045, vurma: 0.014, kalkma: 0.35, hiz: 1.15 });
   dalgadaSalla(kok, 'anadolu', { yalpa: 0.008, vurma: 0.003, kalkma: 0.25, hiz: 0.6, ilerle: 40 });
   // martılar: birkaç küçük kuş daire çizer

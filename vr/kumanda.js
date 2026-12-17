@@ -23,8 +23,9 @@ export function odaKodu() {
 // rol: 'gozluk' (komut dinler, durum yayınlar) | 'kumanda' (komut yollar, durum dinler)
 // olaylar: onDurum(baglandi: bool, sunucu), onMesaj(veri)
 export function baglan(kod, rol, { onDurum = () => {}, onMesaj = () => {} } = {}) {
-  const komut = `${KOK}/${kod}/komut`, durum = `${KOK}/${kod}/durum`;
-  const dinle = rol === 'gozluk' ? komut : durum;
+  const komut = `${KOK}/${kod}/komut`, durum = `${KOK}/${kod}/durum`, poz = `${KOK}/${kod}/poz`;
+  // gözlük komut dinler; kumanda durum dinler; izleyici (kumanda sayfasındaki görüntü) durum ve bakış (poz) dinler
+  const dinle = rol === 'gozluk' ? [komut] : rol === 'izleyici' ? [durum, poz] : [durum];
   let istemci = null, sira = 0, bagli = false, kapali = false, sonDurum = null;
 
   function dene() {
@@ -39,7 +40,7 @@ export function baglan(kod, rol, { onDurum = () => {}, onMesaj = () => {} } = {}
       istemci.subscribe(dinle, { qos: 0 });
       if (rol === 'gozluk' && sonDurum) yayinla(sonDurum);
     });
-    istemci.on('message', (t, m) => { try { onMesaj(JSON.parse(m.toString())); } catch (e) {} });
+    istemci.on('message', (t, m) => { try { onMesaj(JSON.parse(m.toString()), t === poz ? 'poz' : t === durum ? 'durum' : 'komut'); } catch (e) {} });
     const bitti = () => {
       if (!istemci) return;
       const i = istemci; istemci = null; try { i.end(true); } catch (e) {}
@@ -56,5 +57,9 @@ export function baglan(kod, rol, { onDurum = () => {}, onMesaj = () => {} } = {}
     if (istemci && bagli) istemci.publish(rol === 'gozluk' ? durum : komut, JSON.stringify(veri), { qos: 0, retain: rol === 'gozluk' });
   }
   dene();
-  return { gonder: yayinla, kapat: () => { kapali = true; if (istemci) istemci.end(true); }, bagliMi: () => bagli };
+  // gözlüğün bakışı: sık gelir, saklanmaz (retain yok)
+  const pozYolla = (veri) => { if (istemci && bagli) istemci.publish(poz, JSON.stringify(veri), { qos: 0, retain: false }); };
+  // izleyici, gözlükten bakış istemek için komut kanalına "izle" yollar
+  const komutYolla = (veri) => { if (istemci && bagli) istemci.publish(komut, JSON.stringify(veri), { qos: 0 }); };
+  return { gonder: yayinla, poz: pozYolla, komut: komutYolla, kapat: () => { kapali = true; if (istemci) istemci.end(true); }, bagliMi: () => bagli };
 }

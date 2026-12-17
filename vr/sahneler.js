@@ -302,11 +302,12 @@ export const SAHNELER = [
     adim: 1.0,
     ekModeller: [
       { ad: 'kadirga', model: '../modeller/kadirga.glb', olcek: 43, x: -24, z: 50, y: -1.6 },            // ≈42 m, dalgada sallanır
-      { ad: 'anadolu', model: '../modeller/tcganadolu.glb', olcek: 235, x: 160, z: 560, y: -7, yon: 90 },   // ≈231 m, açıkta (uzaktan bakılır, yanına gidilmez)
-      { ad: 'kadirga2', model: '../modeller/kadirga.glb', olcek: 43, x: 205, z: 512, y: -1.6, yon: 180 }      // boy karşılaştırması: TCG Anadolu'nun yanında
+      { ad: 'anadolu', model: '../modeller/tcganadolu.glb', olcek: 235, x: 90, z: 290, y: -7, yon: 90 },    // ≈231 m, açıkta (uzaktan bakılır, yanına gidilmez)
+      { ad: 'kadirga2', model: '../modeller/kadirga.glb', olcek: 43, x: 140, z: 245, y: -1.6, yon: 180 },     // boy karşılaştırması: TCG Anadolu'nun yanında
+      { ad: 'tb3', model: '../modeller/tb3.glb', olcek: 0.0934, x: 0, z: 0, y: -400 }                          // gizli kalıp: güvertedeki TB3'ler bundan kopyalanır
     ],
     detaylar: ['kizkulesi_cevre'], // deniz, kayalar, iki yakanın silüeti, martılar, gemilerin sallanması
-    bilgi: 'Kız Kulesi\'nin adacığında. Önde kadırga, açıkta TCG Anadolu.',
+    bilgi: 'Kız Kulesi\'nin adacığında. Önde kadırga; açıkta TCG Anadolu, güvertesinden TB3\'ler kalkıp iniyor.',
     baslangic: { x: 2, z: 6, bakis: 0 },
     alan: { x1: -9, x2: 9, z1: 4.3, z2: 7.6 },        // ön taraça (çatılara çıkılmaz)
     tabela: { x: 6.6, z: 7.2, yon: 200, ust: 'Denizlerde Türk gücü', baslik: 'Kız Kulesi',

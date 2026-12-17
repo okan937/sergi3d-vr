@@ -10,56 +10,104 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: #0c0b0a; color: #efe7da; font-family: 'Manrope', system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
   h1 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 34px; margin: 4px 0 2px; }
   .alt { color: #c9a96e; letter-spacing: 3px; text-transform: uppercase; font-size: 12px; }
-  #baglanti { display: flex; gap: 10px; align-items: center; margin: 18px 0 8px; flex-wrap: wrap; }
+  #baglanti { display: flex; gap: 10px; align-items: center; margin: 14px 0 8px; flex-wrap: wrap; }
   #baglanti input { font: 700 26px 'Manrope', sans-serif; width: 120px; letter-spacing: 6px; text-align: center; padding: 8px;
     border-radius: 8px; border: 1px solid #5a4a30; background: #17140f; color: #efe7da; }
   #durumNokta { width: 12px; height: 12px; border-radius: 50%; background: #6b5d48; flex: none; }
   #durumNokta.acik { background: #8fd16f; box-shadow: 0 0 10px #8fd16f; }
   #durumYazi { font-size: 14px; color: #b9ad99; }
-  #simdi { margin: 10px 0 16px; padding: 14px 16px; border: 1px solid #5a4a30; border-radius: 10px; background: rgba(201,169,110,.08); }
+  #simdi { margin: 10px 0 14px; padding: 12px 16px; border: 1px solid #5a4a30; border-radius: 10px; background: rgba(201,169,110,.08); }
   #simdi small { color: #c9a96e; letter-spacing: 2px; text-transform: uppercase; font-size: 11px; }
   #simdi b { display: block; font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 600; margin-top: 2px; }
   #simdi span { font-size: 13px; color: #b9ad99; }
-  #sahneler { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-  button { font: 600 16px 'Manrope', sans-serif; padding: 16px 12px; border-radius: 10px; border: 1px solid #5a4a30;
-    background: rgba(255,255,255,.04); color: #efe7da; cursor: pointer; text-align: left; min-height: 64px; }
+  #sahneler { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  button { font: 600 16px 'Manrope', sans-serif; padding: 14px 12px; border-radius: 10px; border: 1px solid #5a4a30;
+    background: rgba(255,255,255,.04); color: #efe7da; cursor: pointer; text-align: left; min-height: 56px; }
+  button:hover { border-color: #8a744c; }
   button:active { transform: scale(.98); }
   button.secili { border-color: #c9a96e; background: rgba(201,169,110,.22); }
   button.bekliyor { border-color: #c9a96e; animation: nabiz 0.9s infinite alternate; }
   @keyframes nabiz { to { background: rgba(201,169,110,.3); } }
   button:disabled { opacity: .35; }
   button small { display: block; font-weight: 400; font-size: 12px; color: #b9ad99; margin-top: 3px; }
-  #eylemler { display: flex; gap: 10px; margin: 18px 0 0; flex-wrap: wrap; }
+  button kbd { float: right; font: 600 11px 'Manrope', sans-serif; color: #8f8574; border: 1px solid #4a3e2a; border-radius: 4px; padding: 1px 5px; }
+  #eylemler { display: flex; gap: 8px; margin: 14px 0 0; flex-wrap: wrap; }
   #eylemler button { flex: 1 1 140px; text-align: center; }
-  .not { font-size: 13px; color: #8f8574; margin-top: 22px; line-height: 1.6; }
+  .not { font-size: 13px; color: #8f8574; margin-top: 18px; line-height: 1.6; }
   .uyari { color: #e0b36a; }
+
+  /* görüntü alanı */
+  #ekran { position: relative; background: #000; border: 1px solid #5a4a30; border-radius: 10px; overflow: hidden; }
+  #ekran iframe { display: block; width: 100%; height: 100%; border: 0; background: #000; pointer-events: none; }  /* klavye kısayolları bu sayfada kalsın */
+  #ekranBos { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #8f8574; font-size: 15px; padding: 20px; }
+  #ekranDugmeler { display: flex; gap: 8px; margin: 10px 0 0; }
+  #ekranDugmeler button { flex: 1; text-align: center; min-height: 46px; padding: 10px; }
+
+  /* telefon / dar ekran: alt alta */
+  #duzen { max-width: 760px; margin: 0 auto; padding: 16px; }
+  #ekran { aspect-ratio: 16 / 9; margin-top: 10px; }
+
+  /* bilgisayar / geniş ekran: solda büyük görüntü, sağda kumanda */
+  @media (min-width: 1000px) {
+    html, body { height: 100%; overflow: hidden; }
+    #duzen { max-width: none; height: 100%; display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; }
+    #solPanel { display: flex; flex-direction: column; min-height: 0; }
+    #ekran { aspect-ratio: auto; flex: 1; margin: 0; min-height: 0; }
+    #sagPanel { overflow-y: auto; min-height: 0; padding-right: 4px; }
+    #sahneler { grid-template-columns: 1fr 1fr; }
+    h1 { font-size: 30px; }
+  }
+
+  /* sunum modu: yalnızca görüntü; fare kıpırdayınca altta sahne şeridi çıkar */
+  body.sunum #duzen { display: block; padding: 0; height: 100vh; }
+  body.sunum #sagPanel, body.sunum #ekranDugmeler { display: none; }
+  body.sunum #solPanel { height: 100vh; }
+  body.sunum #ekran { height: 100vh; border: 0; border-radius: 0; aspect-ratio: auto; }
+  #serit { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: none; gap: 6px; padding: 10px 12px 12px;
+    background: linear-gradient(transparent, rgba(8,7,6,.92) 30%); overflow-x: auto; transition: opacity .3s; }
+  body.sunum #serit { display: flex; }
+  body.sunum.gizli #serit { opacity: 0; pointer-events: none; }
+  body.sunum.gizli { cursor: none; }
+  #serit button { flex: none; min-height: 44px; padding: 8px 14px; font-size: 14px; white-space: nowrap; text-align: center; }
+  #serit .ayrac { flex: none; width: 1px; background: #4a3e2a; margin: 4px 4px; }
 </style>
 </head>
 <body>
-<main>
-  <div class="alt">Sanal Tur · Uzaktan kumanda</div>
-  <h1>Kumanda</h1>
-  <div id="baglanti">
-    <input id="kod" inputmode="numeric" maxlength="4" placeholder="kod" aria-label="Gözlükteki 4 haneli kod">
-    <span id="durumNokta"></span><span id="durumYazi">Gözlükteki 4 haneli kodu yaz.</span>
-  </div>
-  <div id="simdi"><small>Gözlükte şu an</small><b id="simdiAd">—</b><span id="simdiAlt">Bilgi bekleniyor…</span></div>
-  <div id="sahneler"></div>
-  <div id="eylemler">
-    <button id="basa">↺ Başlangıç noktasına al</button>
-    <button id="durak" hidden>→ Sonraki durak</button>
-    <button id="solaDon" hidden>⟲ Modeli çevir</button>
-    <button id="sagaDon" hidden>Modeli çevir ⟳</button>
-  </div>
-  <div class="not">
-    Gözlükte turu bir kez <b>Gözlükle Başlat</b> ile açın; sonra sahneleri buradan değiştirebilirsiniz.
-    Gözlük ana menüdeyken seçilen sahne yalnızca menüde işaretlenir.<br>
-    Kumanda için gözlüğün ve bu cihazın internete bağlı olması gerekir (aynı Wi-Fi şart değil; telefon hotspot'u da olur).
-  </div>
-</main>
+<div id="duzen">
+  <section id="solPanel">
+    <div id="ekran"><div id="ekranBos">Gözlüğün görüntüsü burada görünecek.<br>Sağda gözlükteki 4 haneli kodu yaz.</div></div>
+    <div id="ekranDugmeler">
+      <button id="sunumDugme">🖥 Sunum modu (tam ekran) <kbd>F</kbd></button>
+      <button id="ekranYenile">⟳ Görüntüyü yenile</button>
+    </div>
+  </section>
+  <aside id="sagPanel">
+    <div class="alt">Sanal Tur · Uzaktan kumanda</div>
+    <h1>Kumanda</h1>
+    <div id="baglanti">
+      <input id="kod" inputmode="numeric" maxlength="4" placeholder="kod" aria-label="Gözlükteki 4 haneli kod">
+      <span id="durumNokta"></span><span id="durumYazi">Gözlükteki 4 haneli kodu yaz.</span>
+    </div>
+    <div id="simdi"><small>Gözlükte şu an</small><b id="simdiAd">—</b><span id="simdiAlt">Bilgi bekleniyor…</span></div>
+    <div id="sahneler"></div>
+    <div id="eylemler">
+      <button id="basa">↺ Başlangıca al <kbd>B</kbd></button>
+      <button id="durak" hidden>→ Sonraki durak <kbd>D</kbd></button>
+      <button id="solaDon" hidden>⟲ Çevir <kbd>Q</kbd></button>
+      <button id="sagaDon" hidden>Çevir ⟳ <kbd>E</kbd></button>
+    </div>
+    <div class="not">
+      <b>Klavye:</b> ← / → önceki-sonraki sahne · 1–9 sahne · B başlangıç · Q / E modeli çevir · F sunum modu · Esc çık.<br>
+      Gözlükte turu bir kez <b>Gözlükle Başlat</b> ile açın; sonra sahneleri buradan değiştirin.<br>
+      Görüntü bir video değildir: gözlük baktığı yeri yollar, bu bilgisayar aynı sahneyi o açıdan kendisi çizer.
+      Kumanda ışını ve gözlükteki menü görünmez. İnternet gerekir; aynı Wi-Fi şart değil.<br>
+      Televizyona vermek için: bilgisayarı HDMI ile bağlayın, <b>Sunum modu</b>na geçin.
+    </div>
+  </aside>
+</div>
+<div id="serit"></div>
 <script type="importmap">
 { "imports": { "three": "./kutuphane/three/three.module.min.js" } }
 </script>
@@ -68,24 +116,32 @@ import { SAHNELER } from './sahneler.js';
 import { baglan } from './kumanda.js';
 
 const $ = (id) => document.getElementById(id);
-let baglanti = null, durum = null, bekleyen = null;
+let baglanti = null, durum = null, bekleyen = null, aktifKod = null;
 
-// sahne düğmeleri
-SAHNELER.forEach((s) => {
+// sahne düğmeleri (sağ panel) ve sunum şeridi
+SAHNELER.forEach((s, i) => {
   const b = document.createElement('button'); b.dataset.id = s.id;
-  b.innerHTML = `${s.ad}<small>${s.tur === 'maket' ? 'Maket + gerçek boyut' : (s.alanYazi || 'Gerçek boyut')}</small>`;
-  b.onclick = () => { if (!baglanti) return; bekleyen = s.id; ciz(); baglanti.gonder({ tip: 'sahne', id: s.id }); if (navigator.vibrate) navigator.vibrate(30); };
+  b.innerHTML = `${i < 9 ? `<kbd>${i + 1}</kbd>` : ''}${s.ad}<small>${s.tur === 'maket' ? 'Maket + gerçek boyut' : (s.alanYazi || 'Gerçek boyut')}</small>`;
+  b.onclick = () => sahneSec(s.id);
   $('sahneler').appendChild(b);
+  const c = document.createElement('button'); c.dataset.id = s.id; c.textContent = s.ad; c.onclick = () => sahneSec(s.id);
+  $('serit').appendChild(c);
 });
-$('basa').onclick = () => baglanti && baglanti.gonder({ tip: 'basa' });
-$('durak').onclick = () => baglanti && baglanti.gonder({ tip: 'durak' });
-$('solaDon').onclick = () => baglanti && baglanti.gonder({ tip: 'dondur', derece: 45 });
-$('sagaDon').onclick = () => baglanti && baglanti.gonder({ tip: 'dondur', derece: -45 });
+const ayr = document.createElement('div'); ayr.className = 'ayrac'; $('serit').appendChild(ayr);
+for (const [ad, f] of [['↺ Başlangıç', () => gonder({ tip: 'basa' })], ['⟲', () => gonder({ tip: 'dondur', derece: 45 })], ['⟳', () => gonder({ tip: 'dondur', derece: -45 })], ['✕ Çık', () => sunumKapat()]]) {
+  const c = document.createElement('button'); c.textContent = ad; c.onclick = f; $('serit').appendChild(c);
+}
+function gonder(k) { if (baglanti) baglanti.gonder(k); }
+function sahneSec(id) { if (!baglanti) return; bekleyen = id; ciz(); gonder({ tip: 'sahne', id }); }
+$('basa').onclick = () => gonder({ tip: 'basa' });
+$('durak').onclick = () => gonder({ tip: 'durak' });
+$('solaDon').onclick = () => gonder({ tip: 'dondur', derece: 45 });
+$('sagaDon').onclick = () => gonder({ tip: 'dondur', derece: -45 });
 
 function ciz() {
   const s = durum && SAHNELER.find((x) => x.id === durum.sahne);
   if (durum && bekleyen === durum.sahne) bekleyen = null;
-  document.querySelectorAll('#sahneler button').forEach((b) => {
+  document.querySelectorAll('#sahneler button, #serit button[data-id]').forEach((b) => {
     b.classList.toggle('secili', !!s && b.dataset.id === s.id);
     b.classList.toggle('bekliyor', b.dataset.id === bekleyen);
   });
@@ -93,14 +149,58 @@ function ciz() {
   $('simdiAlt').innerHTML = !durum ? 'Bilgi bekleniyor… (gözlükte tur açık mı?)'
     : durum.vr ? 'Gözlükte, VR içinde.'
     : durum.onizleme ? 'Bilgisayar önizlemesinde.'
-    : '<span class="uyari">Gözlük ana menüde: sahneyi değiştirmek için önce “Gözlükle Başlat”a basılmalı.</span>';
+    : '<span class="uyari">Gözlük ana menüde: sahneyi değiştirmek için önce gözlükte “Gözlükle Başlat”a basılmalı.</span>';
   $('durak').hidden = !(durum && durum.duraklar > 0);
   $('solaDon').hidden = $('sagaDon').hidden = !(durum && durum.dondur);
 }
 
+// gözlüğün görüntüsü: kod girilince kendiliğinden açılır
+function ekranKur() {
+  if (!aktifKod) return;
+  const ek = location.search.includes('sunucu=') ? '&' + location.search.slice(1) : '';
+  $('ekran').innerHTML = `<iframe src="index.html?izle=${aktifKod}${ek}" allow="fullscreen" title="Gözlüğün görüntüsü"></iframe>`;
+}
+$('ekranYenile').onclick = ekranKur;
+
+// sunum modu: tam ekran, yalnızca görüntü; fare kıpırdayınca sahne şeridi görünür
+let gizleSaat = null;
+function sunumAc() {
+  document.body.classList.add('sunum');
+  if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  fareOynadi();
+}
+function sunumKapat() {
+  document.body.classList.remove('sunum', 'gizli');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function fareOynadi() {
+  document.body.classList.remove('gizli'); clearTimeout(gizleSaat);
+  gizleSaat = setTimeout(() => { if (document.body.classList.contains('sunum')) document.body.classList.add('gizli'); }, 2500);
+}
+addEventListener('mousemove', fareOynadi);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('sunum', 'gizli'); });
+$('sunumDugme').onclick = sunumAc;
+
+// klavye kısayolları
+addEventListener('keydown', (e) => {
+  if (e.target === $('kod')) return;
+  const sira = durum ? SAHNELER.findIndex((s) => s.id === (bekleyen || durum.sahne)) : -1;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const n = SAHNELER.length, i = sira < 0 ? 0 : (sira + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+    sahneSec(SAHNELER[i].id); e.preventDefault();
+  } else if (/^[1-9]$/.test(e.key) && SAHNELER[+e.key - 1]) sahneSec(SAHNELER[+e.key - 1].id);
+  else if (e.key === 'b' || e.key === 'B') gonder({ tip: 'basa' });
+  else if (e.key === 'd' || e.key === 'D') gonder({ tip: 'durak' });
+  else if (e.key === 'q' || e.key === 'Q') gonder({ tip: 'dondur', derece: 45 });
+  else if (e.key === 'e' || e.key === 'E') gonder({ tip: 'dondur', derece: -45 });
+  else if (e.key === 'f' || e.key === 'F') document.body.classList.contains('sunum') ? sunumKapat() : sunumAc();
+  else return;
+  fareOynadi();
+});
+
 function kodlaBaglan(kod) {
   if (baglanti) baglanti.kapat();
-  durum = null; ciz();
+  durum = null; ciz(); aktifKod = kod; ekranKur();
   try { localStorage.setItem('sanaltur_kumanda_kod', kod); } catch (e) {}
   $('durumYazi').textContent = 'Bağlanıyor…';
   baglanti = baglan(kod, 'kumanda', {

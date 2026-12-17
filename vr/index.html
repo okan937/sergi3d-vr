@@ -31,6 +31,7 @@
   #kumandaBilgi { position: fixed; top: 14px; right: 16px; z-index: 6; font-size: 15px; color: #b9ad99; text-align: right;
                   background: rgba(20,18,15,.92); border: 1px solid #5a4a30; border-radius: 10px; padding: 10px 14px; max-width: 46vw; }
   #kumandaBilgi:empty { display: none; }
+  body.izleyici #kumandaBilgi, body.izleyici #yardim { display: none !important; }
   #kumandaBilgi b { color: #efe7da; font-size: 26px; letter-spacing: 3px; } #kumandaBilgi .acik { color: #9cc28a; }
   #yardim { position: fixed; left: 14px; bottom: 12px; font-size: 13px; color: #b9ad99; z-index: 3; line-height: 1.6;
             background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 6px; display: none; }
@@ -65,6 +66,7 @@
   const yaz = (m, hazir) => { const d = document.getElementById('cevrimdisi'); d.textContent = m; d.classList.toggle('hazir', !!hazir); };
   if (!('serviceWorker' in navigator) || !window.caches) { yaz('Bu tarayıcıda çevrimdışı kullanım yok.'); return; }
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') { yaz(''); return; }
+  if (location.search.includes('izle=')) { yaz(''); return; }   // kumanda sayfasındaki görüntü: modeller bu cihaza kaydedilmez
   new BroadcastChannel('sanaltur').onmessage = (e) => {
     const { tamam, toplam } = e.data;
     yaz(tamam < toplam ? `Çevrimdışı kullanım için kaydediliyor… ${tamam}/${toplam}` : `Çevrimdışı kullanıma hazır ✓ (${toplam} dosya)`, tamam >= toplam);

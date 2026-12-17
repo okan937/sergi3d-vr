@@ -522,7 +522,7 @@ async function vrSahneBaslat() {
 let kumanda = null;
 const KOD = (() => { try { return localStorage.getItem('sanaltur_kod'); } catch (e) { return null; } })();
 function durumYolla() {
-  if (!kumanda) return;
+  if (!kumanda || IZLE) return;
   kumanda.gonder({ sahne: sahne ? sahne.id : null, vr: renderer.xr.isPresenting, onizleme, mod, durak: durakNo,
     duraklar: (sahne && sahne.duraklar || []).length, dondur: !!(sahne && sahne.dondur), zaman: Date.now() });
 }
@@ -533,8 +533,62 @@ function komutAl(k) {
   else if (k.tip === 'durak') sonrakiDurak();
   else if (k.tip === 'dondur' && sahne && sahne.dondur) modelDondur((k.derece || 0) * DERECE);
   else if (k.tip === 'sor') durumYolla();
+  else if (k.tip === 'izle') izleyiciSon = performance.now();     // biri kumanda sayfasından görüntüyü izliyor
 }
-import('./kumanda.js').then(({ odaKodu, baglan }) => {
+// ---- görüntü yansıtma: gözlük baktığı yeri (sahneye göre konum + yön) saniyede 10 kez yollar;
+// kumanda sayfasındaki izleyici aynı sahneyi o bakıştan kendisi çizer. Yalnızca izleyen varken yollanır.
+let izleyiciSon = -1e9, pozSon = 0;
+const _pp = new THREE.Vector3(), _pq = new THREE.Quaternion(), _dq = new THREE.Quaternion();
+function pozYolla(zaman) {
+  if (!kumanda || !model || zaman - izleyiciSon > 9000 || zaman - pozSon < 100) return;
+  if (!renderer.xr.isPresenting && !onizleme) return;
+  pozSon = zaman;
+  const k = bakisKamerasi(); k.getWorldPosition(_pp); k.getWorldQuaternion(_pq);
+  dunya.updateMatrixWorld(true);
+  const yerel = dunya.worldToLocal(_pp.clone());
+  dunya.getWorldQuaternion(_dq); const q = _dq.invert().multiply(_pq);
+  const ic = model.userData.icerik, r = (v) => Math.round(v * 1000) / 1000;
+  kumanda.poz({ s: sahne.id, m: mod, p: [r(yerel.x), r(yerel.y), r(yerel.z)], q: [r(q.x), r(q.y), r(q.z), r(q.w)], d: ic ? r(ic.rotation.y) : 0, k: karartma.material.opacity > 0.5 ? 1 : 0 });
+}
+// ---- izleyici kipi (index.html?izle=KOD): menü yok, gözlüğün bakışını izler
+const IZLE = (() => { try { return new URLSearchParams(location.search).get('izle'); } catch (e) { return null; } })();
+let izHedef = null, izDondur = 0;
+const izP = new THREE.Vector3(), izQ = new THREE.Quaternion();
+function izleyiciMesaj(v, konu) {
+  if (!v) return;
+  const id = konu === 'poz' ? v.s : v.sahne;
+  if (id && (!sahne || sahne.id !== id)) { const i = SAHNELER.findIndex((x) => x.id === id); if (i >= 0) { seciliNo = i; izHedef = null; sahneYukle(i); } }
+  if (konu === 'durum' && v.mod && v.mod !== mod) { mod = v.mod; gorunurlukAyarla(); }
+  if (konu === 'poz') {
+    if (v.m && v.m !== mod) { mod = v.m; gorunurlukAyarla(); }
+    const ilk = !izHedef; izHedef = v; izDondur = v.d || 0;
+    izP.fromArray(v.p); izQ.set(v.q[0], v.q[1], v.q[2], v.q[3]);
+    if (ilk) { camera.position.copy(izP); camera.quaternion.copy(izQ); }
+    const d = $('izDurum'); if (d) d.style.display = 'none';
+  }
+}
+function izleyiciAdim(dt) {
+  if (!model) return;
+  dunya.position.set(0, 0, 0); dunya.rotation.set(0, 0, 0); dunya.scale.setScalar(1); dunya.updateMatrixWorld(true);
+  if (!izHedef) return;
+  const a = 1 - Math.exp(-dt * 14);
+  camera.position.lerp(izP, a); camera.quaternion.slerp(izQ, a);
+  const ic = model.userData.icerik; if (ic) { ic.rotation.y += (izDondur - ic.rotation.y) * a; ic.updateMatrixWorld(true); }
+  karartma.material.opacity = izHedef.k ? 1 : 0;
+}
+if (IZLE) {
+  document.body.classList.add('izleyici');
+  $('giris').style.display = 'none'; if ($('yardim')) $('yardim').style.display = 'none';
+  const d = document.createElement('div'); d.id = 'izDurum'; d.textContent = 'Gözlükten görüntü bekleniyor… (gözlükte tur açık ve bir sahnede olmalı)';
+  d.style.cssText = 'position:fixed;inset:auto 0 12px 0;text-align:center;color:#efe7da;font:15px sans-serif;z-index:9;text-shadow:0 1px 3px #000';
+  document.body.appendChild(d);
+  camera.fov = 75; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  import('./kumanda.js').then(({ baglan }) => {
+    kumanda = baglan(IZLE, 'izleyici', { onMesaj: izleyiciMesaj, onDurum: (b) => { if (b) { kumanda.komut({ tip: 'izle' }); } } });
+    setInterval(() => kumanda && kumanda.komut({ tip: 'izle' }), 4000);
+  });
+} else import('./kumanda.js').then(({ odaKodu, baglan }) => {
   const kod = odaKodu();
   const yaz = (b) => { const d = $('kumandaBilgi'); if (d) d.innerHTML = `Kumanda kodu<br><b>${kod}</b><br>${b ? '<span class="acik">● bağlı</span>' : 'bağlanıyor…'}`; };
   yaz(false);
@@ -754,7 +808,7 @@ function menuyeDon() {
   onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none'; if ($('kumandaBilgi')) $('kumandaBilgi').style.visibility = 'visible';
   baslikPanel.visible = false; durumYolla();
 }
-menuCiz(); sahneYukle(0);
+menuCiz(); if (!IZLE) sahneYukle(0);       // izleyici, gözlükte hangi sahne açıksa onu yükler
 
 // ---------- döngü ----------
 const saat = new THREE.Clock();
@@ -763,7 +817,9 @@ renderer.setAnimationLoop(() => {
   if (renderer.xr.isPresenting) {
     if (yerlesBekle > 0 && --yerlesBekle === 0 && model) baslat();
     if (model && yerlesBekle === 0) { kumandaOku(dt); zeminTakip(dt); }
-  } else if (onizleme && model) { onizlemeHareket(dt); zeminTakip(dt); }
+  } else if (IZLE) { izleyiciAdim(dt); }
+  else if (onizleme && model) { onizlemeHareket(dt); zeminTakip(dt); }
+  pozYolla(performance.now());
 
   const m = karartma.material;
   if (m.opacity !== karartmaHedef) {
