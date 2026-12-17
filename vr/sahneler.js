@@ -288,5 +288,46 @@ export const SAHNELER = [
     alan: { x1: -20, x2: 20, z1: -20, z2: 20 },
     tabela: { x: 2.8, z: 4.6, yon: 0, ust: 'Kağnıdan TOGG\'a', baslik: 'TOGG T10X',
       satirlar: ['Elektrikli C-SUV', 'Boy 4.599 mm · dingil arası 2.890 mm', 'Satış: Mart 2023', 'Üretim: Gemlik, Bursa'] }
+    },
+  {
+    id: 'kizkulesi',
+    ad: 'Kız Kulesi ve Kadırga',
+    tur: 'gercek',
+    ortam: 'deniz',
+    alanYazi: 'Adacıkta, gerçek boyut',
+    model: '../modeller/kizkulesi.glb',
+    modelOlcek: 32,                // kule ≈30 m
+    modelKonum: { y: -0.6 },
+    zeminY: 0,
+    adim: 1.0,
+    ekModeller: [
+      { ad: 'kadirga', model: '../modeller/kadirga.glb', olcek: 43, x: -24, z: 50, y: -1.6 },            // ≈42 m, dalgada sallanır
+      { ad: 'anadolu', model: '../modeller/tcganadolu.glb', olcek: 235, x: 160, z: 560, y: -7, yon: 90 },   // ≈231 m, açıkta (uzaktan bakılır, yanına gidilmez)
+      { ad: 'kadirga2', model: '../modeller/kadirga.glb', olcek: 43, x: 205, z: 512, y: -1.6, yon: 180 }      // boy karşılaştırması: TCG Anadolu'nun yanında
+    ],
+    detaylar: ['kizkulesi_cevre'], // deniz, kayalar, iki yakanın silüeti, martılar, gemilerin sallanması
+    bilgi: 'Kız Kulesi\'nin adacığında. Önde kadırga, açıkta TCG Anadolu.',
+    baslangic: { x: 2, z: 6, bakis: 0 },
+    alan: { x1: -9, x2: 9, z1: 4.3, z2: 7.6 },        // ön taraça (çatılara çıkılmaz)
+    tabela: { x: 6.6, z: 7.2, yon: 200, ust: 'Denizlerde Türk gücü', baslik: 'Kız Kulesi',
+      satirlar: ['Üsküdar kıyısına ≈200 m', 'İlk yapı: MÖ 410 (Alkibiades)', 'Kadırga: kürekli Osmanlı savaş gemisi', 'TCG Anadolu: 2023, Sedef Tersanesi'] }
+  },
+  {
+    id: 'sahitopu',
+    ad: 'Şahi Topu ve İstanbul Surları',
+    tur: 'gercek',
+    maketteGizle: ['zemin'],
+    alanYazi: 'Top başında, gerçek boyut',
+    model: '../modeller/sahitopu.glb',
+    modelOlcek: 5.6,               // ≈5,5 m
+    modelKonum: { y: 0.25 },       // ahşap platformun üstünde
+    zeminY: 0,
+    adim: 1.0,
+    detaylar: ['sahi_sur'],        // Theodosius surları, ordugâh, atış: alev, duman, gülle, toz, enkaz, ses
+    bilgi: '1453 kuşatması. Top 11 saniyede bir surlara ateş eder.',
+    baslangic: { x: -3, z: 8, bakis: 105 },
+    alan: { x1: -14, x2: 8, z1: -12, z2: 14 },
+    tabela: { x: -1.2, z: 11.6, yon: -150, ust: 'Fethin izinde', baslik: 'Şahi Topu',
+      satirlar: ['Döken: Macar usta Urban', 'Boyu ≈5,5 m · ağırlığı ≈18 ton', 'Gülle: yüzlerce kiloluk taş', 'İç sur 12 m yüksek, 96 kule'] }
   }
 ];

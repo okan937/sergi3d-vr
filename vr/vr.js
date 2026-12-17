@@ -745,13 +745,13 @@ async function oturumBaslat(tip) {
 $('vrDugme').onclick = () => oturumBaslat('immersive-vr').catch((e) => ($('durum').textContent = 'VR açılamadı: ' + e.message));
 $('karmaDugme').onclick = () => oturumBaslat('immersive-ar').catch((e) => ($('durum').textContent = 'Karma mod açılamadı: ' + e.message));
 $('onizleDugme').onclick = () => {
-  onizleme = true; $('giris').style.display = 'none'; $('yardim').style.display = 'block'; $('kumandaBilgi').style.visibility = 'hidden';
+  onizleme = true; $('giris').style.display = 'none'; $('yardim').style.display = 'block'; if ($('kumandaBilgi')) $('kumandaBilgi').style.visibility = 'hidden';
   camera.position.set(0, 1.6, 0); yawK = 0; pitchK = sahne.tur === 'maket' ? -0.35 : -0.05;
   camera.rotation.set(pitchK, yawK, 0, 'YXZ'); camera.updateMatrixWorld(true);
   baslat();
 };
 function menuyeDon() {
-  onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none'; $('kumandaBilgi').style.visibility = 'visible';
+  onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none'; if ($('kumandaBilgi')) $('kumandaBilgi').style.visibility = 'visible';
   baslikPanel.visible = false; durumYolla();
 }
 menuCiz(); sahneYukle(0);
