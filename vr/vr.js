@@ -536,7 +536,7 @@ function komutAl(k) {
 }
 import('./kumanda.js').then(({ odaKodu, baglan }) => {
   const kod = odaKodu();
-  const yaz = (b) => { const d = $('kumandaBilgi'); if (d) d.innerHTML = `Kumanda kodu: <b>${kod}</b> · ${b ? '<span class="acik">bağlı</span>' : 'bağlanıyor…'} · telefondan <b>kumanda.html</b>`; };
+  const yaz = (b) => { const d = $('kumandaBilgi'); if (d) d.innerHTML = `Kumanda kodu<br><b>${kod}</b><br>${b ? '<span class="acik">● bağlı</span>' : 'bağlanıyor…'}`; };
   yaz(false);
   kumanda = baglan(kod, 'gozluk', { onDurum: (b) => { yaz(b); if (b) durumYolla(); }, onMesaj: komutAl });
 }).catch(() => { const d = $('kumandaBilgi'); if (d) d.textContent = 'Uzaktan kumanda kullanılamıyor (internet yok).'; });
@@ -745,13 +745,13 @@ async function oturumBaslat(tip) {
 $('vrDugme').onclick = () => oturumBaslat('immersive-vr').catch((e) => ($('durum').textContent = 'VR açılamadı: ' + e.message));
 $('karmaDugme').onclick = () => oturumBaslat('immersive-ar').catch((e) => ($('durum').textContent = 'Karma mod açılamadı: ' + e.message));
 $('onizleDugme').onclick = () => {
-  onizleme = true; $('giris').style.display = 'none'; $('yardim').style.display = 'block';
+  onizleme = true; $('giris').style.display = 'none'; $('yardim').style.display = 'block'; $('kumandaBilgi').style.visibility = 'hidden';
   camera.position.set(0, 1.6, 0); yawK = 0; pitchK = sahne.tur === 'maket' ? -0.35 : -0.05;
   camera.rotation.set(pitchK, yawK, 0, 'YXZ'); camera.updateMatrixWorld(true);
   baslat();
 };
 function menuyeDon() {
-  onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none';
+  onizleme = false; $('giris').style.display = 'flex'; $('yardim').style.display = 'none'; $('kumandaBilgi').style.visibility = 'visible';
   baslikPanel.visible = false; durumYolla();
 }
 menuCiz(); sahneYukle(0);

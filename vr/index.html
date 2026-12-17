@@ -11,7 +11,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0c0b0a; color: #efe7da; font-family: 'Manrope', system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; }
-  #giris { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  #giris { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto;
            background: radial-gradient(ellipse at center, rgba(20,18,15,.82), rgba(8,7,6,.96)); z-index: 5; text-align: center; padding: 24px; }
   #giris h1 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: clamp(32px, 5vw, 60px); margin: 0 0 6px; letter-spacing: .5px; }
   #giris .alt { color: #c9a96e; letter-spacing: 4px; text-transform: uppercase; font-size: 13px; margin-bottom: 34px; }
@@ -27,8 +27,11 @@
   #durum { margin-top: 22px; font-size: 14px; color: #b9ad99; min-height: 20px; }
   #cevrimdisi { margin-top: 8px; font-size: 13px; color: #8f8574; min-height: 18px; }
   #cevrimdisi.hazir { color: #9cc28a; }
-  #kumandaBilgi { margin-top: 10px; font-size: 14px; color: #b9ad99; min-height: 18px; }
-  #kumandaBilgi b { color: #efe7da; font-size: 17px; letter-spacing: 1px; } #kumandaBilgi .acik { color: #9cc28a; }
+  /* kumanda kodu: sahne listesi uzun olsa da hep görünsün diye sağ üst köşede sabit */
+  #kumandaBilgi { position: fixed; top: 14px; right: 16px; z-index: 6; font-size: 15px; color: #b9ad99; text-align: right;
+                  background: rgba(20,18,15,.92); border: 1px solid #5a4a30; border-radius: 10px; padding: 10px 14px; max-width: 46vw; }
+  #kumandaBilgi:empty { display: none; }
+  #kumandaBilgi b { color: #efe7da; font-size: 26px; letter-spacing: 3px; } #kumandaBilgi .acik { color: #9cc28a; }
   #yardim { position: fixed; left: 14px; bottom: 12px; font-size: 13px; color: #b9ad99; z-index: 3; line-height: 1.6;
             background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 6px; display: none; }
 </style>
@@ -48,8 +51,8 @@
   </div>
   <div id="durum">Yükleniyor…</div>
   <div id="cevrimdisi"></div>
-  <div id="kumandaBilgi"></div>
 </div>
+<div id="kumandaBilgi"></div>
 <div id="yardim">
   Sürükle: etrafa bak · Tıkla: alanın içinde o noktaya git<br>
   W/S: ileri-geri · A/D: yana · ←/→: döndür · Q/E: modeli döndür · M: başlangıca dön · Esc: menü<br>Gözlükte: B/Y kısa bas = başlangıç · B/Y basılı tut = sahne menüsü

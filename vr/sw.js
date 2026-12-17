@@ -41,7 +41,9 @@ self.addEventListener('fetch', (e) => {
     const kayitli = () => c.match(e.request, { ignoreSearch: true }).then((y) => y || (e.request.mode === 'navigate' ? c.match(new URL('./index.html', self.location).href) : undefined));
     if (kodMu(u)) {
       try {
-        const y = await Promise.race([fetch(e.request), zamanAsimi(3000)]);
+        // tarayıcının kendi önbelleğindeki eski kopyayı değil, sunucudaki güncel dosyayı al
+        const istek = e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' });
+        const y = await Promise.race([fetch(istek), zamanAsimi(3000)]);
         if (y.ok) c.put(e.request, y.clone());
         return y;
       } catch (err) { const k = await kayitli(); if (k) return k; throw err; }
